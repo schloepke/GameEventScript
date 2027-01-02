@@ -1266,9 +1266,9 @@ schema:
 
 ---
 
-## Test: every file reports its first reading error and stops the later steps
+## Test: the files of a store report all their reading errors beside those of the later steps
 
-Each file reports at most its first document error with document codes; while any file fails, ids and references are not checked.
+Each file reports its document errors with document codes, and the entries that could be read are checked for their ids all the same.
 
 ### Case description
 
@@ -1299,21 +1299,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema:
-  store:
-    errors:
-      - code: "document.unexpectedToken"
-        location:
-          root: "content"
-          path: "bad.gesd"
-          line: 2
-          column: 24
-      - code: "document.unexpectedToken"
-        location:
-          root: "content"
-          path: "bad2.gesd"
-          line: 3
-          column: 3
+schema: {"store": {"errors": [{"code": "store.duplicateId", "location": {"root": "content", "path": "units.gesd", "line": 4, "column": 1}, "other": {"root": "content", "path": "bad.gesd", "line": 2, "column": 1}}, {"code": "document.unexpectedToken", "location": {"root": "content", "path": "bad.gesd", "line": 2, "column": 24}}, {"code": "document.unexpectedToken", "location": {"root": "content", "path": "bad.gesd", "line": 3, "column": 17}}, {"code": "document.unexpectedToken", "location": {"root": "content", "path": "bad2.gesd", "line": 3, "column": 3}}]}}
 ```
 
 ---
@@ -1653,7 +1639,7 @@ schema:
 
 ## Test: entries are checked against the state schema
 
-Each entry reports at most one schema error with its field path; an unpinned handle in a pinned field fails the check.
+Each entry reports its schema errors with their field paths; an unpinned handle in a pinned field fails the check.
 
 ### Case description
 
@@ -1685,30 +1671,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema:
-  store:
-    errors:
-      - code: "document.outOfRange"
-        location:
-          root: "content"
-          path: "units.gesd"
-          line: 2
-          column: 22
-        fieldPath: "cost"
-      - code: "document.fieldType"
-        location:
-          root: "content"
-          path: "units.gesd"
-          line: 3
-          column: 22
-        fieldPath: "hull"
-      - code: "document.missingField"
-        location:
-          root: "content"
-          path: "units.gesd"
-          line: 4
-          column: 4
-        fieldPath: "name"
+schema: {"store": {"errors": [{"code": "document.outOfRange", "location": {"root": "content", "path": "units.gesd", "line": 2, "column": 22}, "fieldPath": "cost"}, {"code": "document.fieldType", "location": {"root": "content", "path": "units.gesd", "line": 3, "column": 22}, "fieldPath": "hull"}, {"code": "document.unknownField", "location": {"root": "content", "path": "units.gesd", "line": 3, "column": 35}, "fieldPath": "armor"}, {"code": "document.missingField", "location": {"root": "content", "path": "units.gesd", "line": 4, "column": 4}, "fieldPath": "name"}]}}
 ```
 
 ---

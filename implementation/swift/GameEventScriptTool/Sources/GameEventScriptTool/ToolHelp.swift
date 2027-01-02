@@ -481,7 +481,7 @@ enum ToolHelp {
           ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
 
         Commands:
-          check   Read GES documents and report the first error of each with its line and column.
+          check   Read GES documents and report every error with its line and column.
           format  Print a GES document in the recommended layout.
 
         Options:

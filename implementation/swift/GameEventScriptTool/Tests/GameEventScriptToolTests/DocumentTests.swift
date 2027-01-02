@@ -397,7 +397,8 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(invalid.error, "\(bad)(3,15): error store.unknownReference: @chassis.rover.basik names no entry. Did you mean @chassis.rover.basic?\n")
         let alone = tool.run(["document", "check", bot, "--schema", schemas])
         XCTAssertEqual(alone.code, 1)
-        XCTAssertEqual(alone.error, "\(bot)(3,15): error document.invalidHandle: This is not a handle, or a handle key has a version.\n")
+        let message = "error document.invalidHandle: This is not a handle, or a handle key has a version."
+        XCTAssertEqual(alone.error, "\(bot)(3,15): \(message)\n\(bot)(3,53): \(message)\n")
         _ = try tool.file("units.gesd", ":Store(@Unit)\nscout: [name: 3]\n")
         let broken = tool.run(["document", "check", bad, units, "--schema", schemas])
         XCTAssertEqual(broken.code, 1)

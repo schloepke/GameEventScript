@@ -127,8 +127,8 @@ final class LargeBlockTests: XCTestCase {
         for distance in 1..<5 { XCTAssertGreaterThan(suggested[distance], 20, "\(suggested)") }
     }
 
-    /// Only the first 100 unknown references of one read search for a suggestion; the later ones keep code, position and message.
-    func testOnlyTheFirstHundredUnknownReferencesCarryASuggestion() throws {
+    /// A file reports its first 100 errors, each with its suggestion, and counts the later ones at the first of them.
+    func testAFileReportsItsFirstHundredUnknownReferences() throws {
         let type = try GesSchemaSet(parsing: Self.nodes).handleType("Node")
         for count in [99, 100, 101, 3000] {
             var text = ":Store(@Node)\nnode: [:]\n"
@@ -136,23 +136,29 @@ final class LargeBlockTests: XCTestCase {
             for _ in 0..<2 {
                 // Every read starts anew.
                 let errors = try Self.errors { try GesStore.read(type, roots: [GesStoreRoot(name: "r", path: "a")], files: Files(text: text)) }
-                XCTAssertEqual(count, errors.count)
-                for (index, error) in errors.enumerated() {
+                XCTAssertEqual(min(count, 101), errors.count)
+                if count > 100, let rest = errors.last {
+                    XCTAssertEqual("document.moreErrors", rest.code)
+                    XCTAssertEqual(103, rest.location.line)
+                    XCTAssertEqual(count == 101 ? "There is 1 more error, here." : "There are 2900 more errors, the first of them here.", rest.message)
+                }
+                for (index, error) in errors.prefix(100).enumerated() {
                     XCTAssertEqual(GesStoreError.unknownReference, error.code)
                     XCTAssertEqual(index + 3, error.location.line)
-                    XCTAssertEqual(index < 100 ? "node" : nil, error.suggestion)
-                    XCTAssertEqual(index < 100 ? "@nodd names no entry. Did you mean @node?" : "@nodd names no entry.", error.message)
+                    XCTAssertEqual("node", error.suggestion)
+                    XCTAssertEqual("@nodd names no entry. Did you mean @node?", error.message)
                 }
             }
         }
     }
 
+    /// Only the first 100 unknown references of one read search for a suggestion; the later ones keep code, position and message.
     /// The first references are those of the reported order over all files and types: the errors of the root file stand before those
     /// of its imports, which are found first here. Errors without a search count nothing, searches without a result do.
     func testTheFirstUnknownReferencesAreThoseReportedFirst() throws {
         let types = try GesSchemaSet(parsing: Self.nodes)
         var root = ":Store(@Node, @Part)\nimport 'more.gesd'\n@Node {\n  doc: import 'doc.gesd'\n  node: [:]\n"
-        for number in 0..<30 { root += "  zzzzzzzz\(number): [next: @nodd, lost: @gone, part: @weel, links: [@xxxxxxxxxxxxxxxx]]\n" }
+        for number in 0..<24 { root += "  zzzzzzzz\(number): [next: @nodd, lost: @gone, part: @weel, links: [@xxxxxxxxxxxxxxxx]]\n" }
         root += "}\n@Part { wheel: [:] }\n"
         let files = Files(texts: [
             "a": root,
@@ -161,11 +167,11 @@ final class LargeBlockTests: XCTestCase {
         ])
         let errors = try Self.errors { try GesStore.read([types.handleType("Node"), types.handleType("Part")], roots: [GesStoreRoot(name: "r", path: "a")], files: files) }
         var expected: [String?] = []
-        for _ in 0..<30 { expected += ["node", nil, "wheel", nil] }
-        for index in 0..<40 { expected.append(index < 10 ? "node" : nil) }
+        for _ in 0..<24 { expected += ["node", nil, "wheel", nil] }
+        for index in 0..<40 { expected.append(index < 28 ? "node" : nil) }
         XCTAssertEqual(expected, errors.map(\.suggestion))
-        guard errors.count == 160 else { return }
-        XCTAssertEqual(["a", "a", "a", "a", "more.gesd", "doc.gesd"], [0, 1, 2, 119, 120, 159].map { errors[$0].location.sourceName })
+        guard errors.count == 136 else { return }
+        XCTAssertEqual(["a", "a", "a", "a", "more.gesd", "doc.gesd"], [0, 1, 2, 95, 96, 135].map { errors[$0].location.sourceName })
     }
 
     /// A state document read alone and a host's load have the same limit, and a dependency's ids are searched like read ones.
@@ -173,7 +179,7 @@ final class LargeBlockTests: XCTestCase {
         let type = try GesSchemaSet(parsing: Self.nodes).handleType("Node")
         let store = try GesStore.read(type, roots: [GesStoreRoot(name: "r", path: "a")], files: Files(text: ":Store(@Node)\nnode: [:]\n"))
         let links = [String](repeating: "@nodd", count: 120).joined(separator: ", ")
-        let expected: [String?] = (0..<120).map { $0 < 100 ? "node" : nil }
+        let expected: [String?] = (0..<101).map { $0 < 100 ? "node" : nil }
         XCTAssertEqual(expected, try Self.errors { try GesStore.readState(type, text: ":Schema(:Node)\nlinks: [\(links)]\n", stores: [store]) }.map(\.suggestion))
         let host = try GameEventScriptHost.makeBuilder().withHandleStorage(type).build()
         XCTAssertEqual(try host.start().state, .ready)

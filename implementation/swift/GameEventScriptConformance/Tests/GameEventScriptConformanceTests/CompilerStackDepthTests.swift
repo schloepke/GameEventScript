@@ -76,8 +76,38 @@ final class CompilerStackDepthTests: XCTestCase {
         XCTAssertEqual(Self.compileOnSmallStack(source), [])
     }
 
+    // All errors of a document at its nesting limit are found on the same stack in Release. Debug builds need more for the check of a deep record, also
+    // for a document without an error.
+    func testTheDeepestDocumentIsValidatedOnASmallStack() throws {
+        let set = try GesSchemaSet(sources: [
+            GesSchemaSource(name: "a.gess", text: "schema :Node as {\n  name: :Text max 4\n  children: :List(:Node) max 4 depth 40 optional\n}\n")
+        ])
+        let text = ":Schema(:Node)\nname: 'abcde'\nchildren: " + Self.repeated("[[name: 'abcde', children: ", 30) + "[]" + Self.repeated("]]", 30) + "\n"
+        let deeper = "a: " + Self.repeated("[", 64) + "word" + Self.repeated("]", 64) + "\nb: " + Self.repeated(":List(", 31) + "[word]" + Self.repeated(")", 31) + "\n"
+        #if DEBUG
+            let kilobytes = 2048
+        #else
+            let kilobytes = 512
+        #endif
+        XCTAssertEqual(Self.onSmallStack(kilobytes) { set.validateDocument(text).diagnostics.map(\.code) }, Array(repeating: "document.outOfRange", count: 31))
+        XCTAssertFalse(Self.onSmallStack(kilobytes) { GesDocument.validate(deeper).diagnostics.map(\.code) }.isEmpty)
+    }
+
     // The diagnostic codes of compiling `source` on a thread with a 512 KB stack; empty when compilation succeeds.
     private static func compileOnSmallStack(_ source: String) -> [String] {
+        onSmallStack {
+            do {
+                _ = try GesProgramBuilder().addScript(source).compile()
+                return []
+            } catch let error as GesCompileError {
+                return error.diagnostics.map(\.code)
+            } catch {
+                return ["\(error)"]
+            }
+        }
+    }
+
+    private static func onSmallStack(_ kilobytes: Int = 512, _ codes: @escaping @Sendable () -> [String]) -> [String] {
         // Written by the compiling thread before it signals and read only after the wait.
         final class Outcome: @unchecked Sendable {
             var codes: [String] = []
@@ -86,16 +116,10 @@ final class CompilerStackDepthTests: XCTestCase {
         let outcome = Outcome()
         let done = DispatchSemaphore(value: 0)
         let thread = Thread {
-            do {
-                _ = try GesProgramBuilder().addScript(source).compile()
-            } catch let error as GesCompileError {
-                outcome.codes = error.diagnostics.map(\.code)
-            } catch {
-                outcome.codes = ["\(error)"]
-            }
+            outcome.codes = codes()
             done.signal()
         }
-        thread.stackSize = 512 * 1024
+        thread.stackSize = kilobytes * 1024
         thread.start()
         done.wait()
         return outcome.codes

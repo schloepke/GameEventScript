@@ -5,7 +5,7 @@ import re
 from core.corpus import InvalidDocument, closed
 from checks.runtime_checks import value
 from checks.value_api_checks import input_value, literal_text
-from checks import handle_ids, lease_checks, numeric_checks
+from checks import document_api_checks, handle_ids, lease_checks, numeric_checks
 from checks.document_api_checks import print_format
 from checks.lifecycle_checks import document_limits
 
@@ -525,9 +525,14 @@ def prepare(case):
     if 'document' in expected:
         if request['document'] is None:
             raise InvalidDocument('A document expectation requires a document')
-        closed(expected['document'], {'ok', 'error'}, 'document check result')
-        if 'error' in expected['document']:
-            positioned(expected['document']['error'], DOCUMENT_CODE)
+        closed(expected['document'], {'ok', 'error', 'errors'}, 'document check result')
+        if 'error' in expected['document'] or 'errors' in expected['document']:
+            if 'ok' in expected['document']:
+                raise InvalidDocument('A document check is ok or has an error')
+            if 'error' in expected['document']:
+                positioned(expected['document']['error'], DOCUMENT_CODE)
+            if 'errors' in expected['document']:
+                document_api_checks.validation(expected['document']['errors'])
         elif expected['document'].get('ok') is not True:
             raise InvalidDocument('A document check is ok or has an error')
     if 'readDocument' in expected:
@@ -975,9 +980,15 @@ def compare(case, observed, codec=False):
     if 'document' in expected:
         seen = actual.get('document')
         wanted = expected['document']
-        if 'error' in wanted:
-            if not isinstance(seen, dict) or not contains(wanted['error'], seen.get('error')):
+        if 'error' in wanted or 'errors' in wanted:
+            # Without a list the document has the thrown error and no other, so that each such case finds an error that only follows from it.
+            first = wanted.get('error') or {key: item for key, item in wanted['errors'][0].items() if key in ('code', 'line', 'column')}
+            if not isinstance(seen, dict) or seen.keys() != {'error', 'errors'} or not contains(first, seen['error']):
                 differ('document', wanted, seen)
+            else:
+                errors = document_api_checks.validation(seen['errors'], observed=True)
+                if not (document_api_checks.same_errors(wanted['errors'], errors) if 'errors' in wanted else document_api_checks.only(seen['error'], errors)):
+                    differ('document/errors', wanted.get('errors', [wanted.get('error')]), errors)
         elif seen != {'ok': True}:
             differ('document', wanted, seen)
     if 'readDocument' in expected:

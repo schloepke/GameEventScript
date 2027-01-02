@@ -78,14 +78,20 @@ internal sealed partial class GesSchemaDocumentCheck
     // unions directly inside it, whose own answers hold the deeper ones, so nesting stores every choice once; the names it gave a
     // value; and the failures and clauses that are judged later. A value's place follows from the document alone, so a repeated choice
     // keeps its recorded one.
-    private sealed class Answer
+    private class Answer
     {
         internal Failure? Failure;
         internal Made[]? Made;
         internal (GesDocumentNode Name, GesDocumentNode Value)[]? Names;
         internal Failure[]? Later;
         internal EntryClause[]? EntryClauses;
+
+        // Whether it holds only if something unknown does.
+        internal bool IsUnsure => this is UnsureAnswer;
     }
+
+    // A class instead of a field, which would make every answer larger.
+    private sealed class UnsureAnswer : Answer;
 
     private readonly GesSchemaParameters? _parameters;
 
@@ -141,9 +147,11 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (Run(root, schema, parameters, 0, out _, out _) is not { } failure) return;
         var (line, column) = lines.Location(failure.Offset);
-        var detail = Explain(lines, failure) is { Length: > 0 } text ? ": " + text : "";
-        throw new GesSchemaException(failure.Code, "", line, column, $"The document breaks its schema ({failure.Code}) at line {line}, column {column}{detail}.");
+        throw new GesSchemaException(failure.Code, "", line, column, Message(failure.Code, line, column, Explain(lines, failure)));
     }
+
+    internal static string Message(string code, int line, int column, string detail)
+        => $"The document breaks its schema ({code}) at line {line}, column {column}{(detail.Length > 0 ? ": " : "")}{detail}.";
 
     // The first error of a document against its schema, with its position and field path, or null.
     internal static GesDocumentException? Failing(GesDocumentLines lines, GesDocumentNode root, GesResolvedDeclaration schema, GesSchemaParameters? parameters)
@@ -173,14 +181,14 @@ internal sealed partial class GesSchemaDocumentCheck
         SchemaFacts? facts = null)
         => Run(root, schema, parameters, rootStart, out chosen, out entries, facts) is { } failure ? Error(lines, failure) : null;
 
-    private static GesDocumentException Error(GesDocumentLines lines, Failure failure)
+    private static GesDocumentException Error(GesDocumentLines lines, Failure failure) => Error(lines, failure.Code, failure.Offset, failure.Path, Explain(lines, failure));
+
+    internal static GesDocumentException Error(GesDocumentLines lines, string code, int offset, string path, string detail)
     {
-        var (line, column) = lines.Location(failure.Offset);
-        var path = failure.Path;
-        var detail = Explain(lines, failure);
-        if (detail.Length == 0) return new GesDocumentException(failure.Code, line, column, path: path);
+        var (line, column) = lines.Location(offset);
+        if (detail.Length == 0) return new GesDocumentException(code, line, column, path: path);
         var field = path.Length == 0 ? "" : $", field '{path}'";
-        return new GesDocumentException(failure.Code, line, column, path: path, message: $"Invalid GES document ({failure.Code}) at line {line}, column {column}{field}: {detail}.");
+        return new GesDocumentException(code, line, column, path: path, message: $"Invalid GES document ({code}) at line {line}, column {column}{field}: {detail}.");
     }
 
     // The detail of a failure, with the location of the block a label was read into.
@@ -276,31 +284,42 @@ internal sealed partial class GesSchemaDocumentCheck
         for (; frame.Checked < map.Labels.Length; frame.Checked++)
         {
             var index = frame.Entry(frame.Checked);
-            if (GesSchemaRules.Field(schema.Fields, map.Labels[index]) is not { } field) return Unknown(map, index, block, enclosing);
             var value = map.Children[index];
+            if (GesSchemaRules.Field(schema.Fields, map.Labels[index]) is not { } field)
+            {
+                if (IsDoubtful(map, index) ? Unsure() : Unknown(map, index, block, enclosing) || Past(value)) continue;
+                return false;
+            }
+
             frame.Current = field;
             frame.CurrentValue = value;
             frame.CurrentStart = value.Start;
             Enter(field.Name);
             var holds = Union(field, value) && (!field.IsRootList || Resolved(value).Kind != GesDocumentNodeKind.List || Names(field, value));
             Leave();
-            if (!holds) return false;
+            if (!holds && !Past(value)) return false;
+            if (IsUnknown(value)) (frame.Selected ??= new(StringComparer.Ordinal))[field.Name] = Failed;
         }
 
         foreach (var field in schema.Fields)
         {
+            bool holds;
             if (frame.Value(field.Name) is not { } value)
             {
-                if (GesSchemaRules.Required(field)) return Fail(MissingField, start, field.Name);
-                if (!First(field, start)) return false;
+                var required = GesSchemaRules.Required(field);
+                if (IsBroken(map) || InBlock(map, field.Name)) holds = !required || Unsure();
+                else holds = required ? Fail(MissingField, start, field.Name) : First(field, start);
             }
-            else if (ReadsAbsence(field.Alternatives) && Given(value).Kind == GesDocumentNodeKind.Nothing && !First(field, value.Start))
+            else
             {
-                return false;
+                holds = !ReadsAbsence(field.Alternatives) || Given(value).Kind != GesDocumentNodeKind.Nothing || First(field, value.Start);
             }
+
+            if (!holds && !Past(null)) return false;
         }
 
-        return true;
+        // What could not be read may not fit.
+        return !IsBroken(map) || Unsure();
     }
 
     private static bool ReadsAbsence(GesResolvedType[] alternatives)
@@ -326,6 +345,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
     private bool Union(GesResolvedField field, GesDocumentNode value)
     {
+        if (IsUnknown(value)) return Unsure();
         if (TakesFailure(field.Alternatives, value, out var holds)) return holds;
         value = Resolved(value);
         if (field.Marker == GesSchemaFieldMarker.Optional && value.Kind == GesDocumentNodeKind.Nothing) return true;
@@ -337,8 +357,10 @@ internal sealed partial class GesSchemaDocumentCheck
     // The first alternative that holds decides; a single type reports its own error.
     private bool Union(GesResolvedType[] alternatives, GesDocumentNode value)
     {
+        if (IsUnknown(value)) return Unsure();
         if (TakesFailure(alternatives, value, out var fits)) return fits;
         value = Resolved(value);
+        if (IsUnknown(value)) return Unsure();
         if (alternatives.Length == 1) return Type(alternatives[0], value);
 
         if (!Distinct(alternatives, value)) return false;
@@ -350,21 +372,33 @@ internal sealed partial class GesSchemaDocumentCheck
             if (form is null && forms > 1) return Fail(UnknownName, value.Start, detail: FailureDetail.Of("no block form of the union has the head word '{0}'", value.Name));
         }
 
+        if (_findings is not null && _trying == 0 && (form ?? Taker(alternatives, value)) is { } taker) return Take(alternatives, taker, value);
         var answers = _answers ??= new();
-        var directs = _direct ??= new();
+        _direct ??= new();
+        // The alternatives that hold if something unknown does, of which the last one is kept.
+        var unsure = 0;
+        Made open = default;
         foreach (var alternative in alternatives)
         {
             if (value.Kind == GesDocumentNodeKind.Block && alternative != form && (form is not null || alternative.Kind != GesSchemaTypeKind.Dependent)) continue;
             var key = KeyOf(alternative, value);
             if (!answers.TryGetValue(key, out var answer)) answers[key] = answer = Try(alternative, value);
-            else if (answer.Failure is null) Repeat(answer);
+            else if (answer.Failure is null && !answer.IsUnsure) Repeat(answer);
             if (answer.Failure is not null) continue;
 
-            var choice = Here().ChoiceOf(alternatives);
-            Choose(choice, alternative);
-            directs.Add(new Made(choice, alternative, answer));
-            // The failures that choose no alternative are reported now that every union around the value has chosen.
-            return _trying > 0 || _later is not { Count: > 0 } || Fail(_later[0]);
+            var made = new Made(Here().ChoiceOf(alternatives), alternative, answer);
+            if (!answer.IsUnsure) return Choose(made);
+            unsure++;
+            open = made;
+        }
+
+        // What holds only with an unknown part is taken when nothing else is left, and decides nothing beside another one.
+        if (unsure > 0)
+        {
+            Unsure();
+            if (unsure > 1) return true;
+            Repeat(open.Answer);
+            return Choose(open);
         }
 
         // Data deeper than a recursive List's depth is reported where the depth runs out, not as a value no alternative holds.
@@ -377,13 +411,20 @@ internal sealed partial class GesSchemaDocumentCheck
         foreach (var alternative in alternatives)
         {
             if (!answers.TryGetValue(KeyOf(alternative, value), out var answer) || answer.Failure is not { } failure) continue;
-            var rejected = failure.Code == FieldType || value.Pending is { } pending && failure.Code == pending.Code;
-            if (rejected && failure.Offset == value.Start && failure.Field is null && failure.Place == Here()) continue;
+            if (IsRejected(failure, value)) continue;
             if (furthest is null || failure.Offset > furthest.Offset) furthest = failure;
         }
 
         // A bare name or block no alternative reads keeps the error plain reading reports.
         return furthest is not null ? Fail(furthest) : Mismatch(value);
+    }
+
+    private bool Choose(in Made made)
+    {
+        Choose(made.Union, made.Alternative);
+        _direct!.Add(made);
+        // The failures that choose no alternative are reported now that every union around the value has chosen.
+        return _trying > 0 || _later is not { Count: > 0 } || PastLater();
     }
 
     // Checks a value against one alternative of a union. Where it fails the next one may hold, so the unions inside it chose nothing
@@ -395,9 +436,12 @@ internal sealed partial class GesSchemaDocumentCheck
         var named = _named?.Count ?? 0;
         var later = _later?.Count ?? 0;
         var clauses = _entryClauses?.Count ?? 0;
-        var answer = new Answer();
+        var unsure = _findings?.IsUnsure == true;
+        if (unsure) _findings!.IsUnsure = false;
         _trying++;
-        if (Type(alternative, value))
+        var holds = Type(alternative, value);
+        var answer = holds && _findings?.IsUnsure == true ? new UnsureAnswer() : new Answer();
+        if (holds)
         {
             if (_direct.Count > direct) answer.Made = _direct.GetRange(direct, _direct.Count - direct).ToArray();
             if (_named?.Count > named)
@@ -412,6 +456,10 @@ internal sealed partial class GesSchemaDocumentCheck
         else
         {
             answer.Failure = _failure;
+        }
+
+        if (answer.Failure is not null || answer.IsUnsure)
+        {
             Revert(mark);
             RevertNames(named);
             _later?.RemoveRange(later, _later.Count - later);
@@ -419,6 +467,7 @@ internal sealed partial class GesSchemaDocumentCheck
         }
 
         _trying--;
+        if (_findings is not null) _findings.IsUnsure = unsure;
         _direct.RemoveRange(direct, _direct.Count - direct);
         return answer;
     }
@@ -437,12 +486,14 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (GesLiteralForms.Positions("failure", value.Labels) is not { } positions) return Mismatch(value);
         var given = value.Children[Array.IndexOf(positions, 0)];
+        if (IsUnknown(given)) return Unsure();
         // `:Failure(...)` in place of the tag stays that failure.
         if (TakesFailure(alternatives, given, out var holds)) return holds;
         var tag = Resolved(given);
         if (tag.Kind != GesDocumentNodeKind.Tag) return Mismatch(tag);
         if (!Rule(GesSchemaRules.Failure(type, tag.Name, false), tag.Start)) return false;
         if (Array.IndexOf(positions, 1) is not (>= 0 and var second) || Resolved(value.Children[second]) is not { Kind: not GesDocumentNodeKind.Nothing } details) return true;
+        if (IsUnknown(details)) return Unsure();
         if (!Rule(GesSchemaRules.Failure(type, tag.Name, true), details.Start)) return false;
         Enter("details");
         holds = Type(type.Details![0], details);
@@ -531,7 +582,7 @@ internal sealed partial class GesSchemaDocumentCheck
             case GesSchemaTypeKind.Disc: return Disc(type, value);
             // A document has no geometry literal: a Poly is the List of its points.
             case GesSchemaTypeKind.Poly:
-                return Require(value, value.Kind == GesDocumentNodeKind.List) && Rule(GesSchemaRules.Count(type, value.Children.Length), value.Start) && Points(type, value);
+                return Require(value, value.Kind == GesDocumentNodeKind.List) && Counts(GesSchemaRules.Count(type, value.Children.Length), value) && Points(type, value);
             case GesSchemaTypeKind.Tag:
                 return Require(value, value.Kind == GesDocumentNodeKind.Tag) && Rule(GesSchemaRules.Tag(type, value.Name), value.Start)
                     && (type.Anchor == GesSchemaAnchorKind.None || Anchored(type, value, value.Name));
@@ -574,7 +625,11 @@ internal sealed partial class GesSchemaDocumentCheck
         if (!Require(value, value.Kind == GesDocumentNodeKind.List)) return false;
         var reached = type.Recursion is { } recursion && _levels!.TryGetValue(recursion, out var level) ? level : 0;
         if (GesSchemaRules.List(type, value.Children.Length, reached, _filled?.Contains(type) == true) is { } failure)
-            return Fail(failure, value.Start, detail: failure == GesSchemaRules.TooDeep ? FailureDetail.Of("deeper than depth {0}", type.Depth) : default);
+        {
+            if (failure == GesSchemaRules.TooDeep) return Fail(failure, value.Start, detail: FailureDetail.Of("deeper than depth {0}", type.Depth));
+            if (!Counts(failure, value)) return false;
+        }
+
         if (type.Anchor == GesSchemaAnchorKind.Covering && type.EntryList is null)
         {
             if (!Covering(type, value, type.Element!)) return false;
@@ -589,10 +644,14 @@ internal sealed partial class GesSchemaDocumentCheck
         return true;
     }
 
+    // Goes on into a container with a wrong count where all errors are asked for: one that may hold more than was read has no known count.
+    private bool Counts(string? failure, GesDocumentNode container)
+        => failure is null || (IsBroken(container) ? Unsure() : Fail(failure, container.Start) || Past(null));
+
     private bool Element(GesResolvedType[] element, GesDocumentNode list, int index)
     {
         Enter(index);
-        var holds = Union(element, list.Children[index]);
+        var holds = Union(element, list.Children[index]) || Past(list.Children[index]);
         Leave();
         return holds;
     }
@@ -602,12 +661,18 @@ internal sealed partial class GesSchemaDocumentCheck
         for (var index = 0; index < list.Children.Length; index++)
         {
             Enter(index);
-            var holds = Spatial(type, Resolved(list.Children[index]), GesDocumentNodeKind.Point);
+            var holds = Corner(type, list.Children[index]) || Past(list.Children[index]);
             Leave();
             if (!holds) return false;
         }
 
         return true;
+    }
+
+    private bool Corner(GesResolvedType type, GesDocumentNode value)
+    {
+        value = Resolved(value);
+        return IsUnknown(value) ? Unsure() : Spatial(type, value, GesDocumentNodeKind.Point);
     }
 
     // Each key names a member and each value is a Boolean.
@@ -616,8 +681,12 @@ internal sealed partial class GesSchemaDocumentCheck
         if (!Require(value, value.Kind == GesDocumentNodeKind.Map)) return false;
         for (var index = 0; index < value.Labels.Length; index++)
         {
-            if (Array.IndexOf(type.Tags!, value.Labels[index]) < 0) return Fail(FieldType, value.KeyOffsets[index]);
-            if (!Require(value.Children[index], Resolved(value.Children[index]).Kind == GesDocumentNodeKind.Boolean)) return false;
+            var child = value.Children[index];
+            var flag = Resolved(child);
+            var holds = Array.IndexOf(type.Tags!, value.Labels[index]) < 0 ? Fail(FieldType, value.KeyOffsets[index])
+                : IsUnknown(flag) ? Unsure()
+                : Require(child, flag.Kind == GesDocumentNodeKind.Boolean);
+            if (!holds && !Past(child)) return false;
         }
 
         return true;
@@ -682,9 +751,13 @@ internal sealed partial class GesSchemaDocumentCheck
         var records = _spelled ??= new();
         if (!records.TryGetValue((node, schema), out var record))
         {
-            var spelled = GesSchemaBlocks.Record(node, schema);
+            var problems = _findings is not null && _trying == 0 ? new List<GesSchemaBlocks.Spelled>() : null;
+            var spelled = GesSchemaBlocks.Record(node, schema, problems);
             if (spelled.Record is null) return Fail(spelled.Code, spelled.Offset, detail: spelled.Detail);
+            for (var index = 0; index < problems?.Count; index++)
+                if (!Fail(problems[index].Code, problems[index].Offset, detail: problems[index].Detail)) Past(null);
             records[(node, schema)] = record = spelled.Record;
+            if (IsBroken(node)) _findings!.Broken.Add(record);
         }
 
         Name(node, record);
@@ -762,12 +835,12 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block) return Mismatch(value);
         foreach (var child in value.Children)
-            if (!NoNames(child)) return false;
+            if (!NoNames(child) && !Past(child)) return false;
         return true;
     }
 
     private bool Reference(GesResolvedType type, GesDocumentNode value)
-        => Parts(value, type.ReferenceName, out var fields) && Fields(fields, type.Reference!, value.Start);
+        => Parts(value, type.ReferenceName, out var fields) && (IsUnknown(fields) ? Unsure() : Fields(fields, type.Reference!, value.Start));
 
     // The Map of a record written as one or as `:Record("Name", ...)`, whose labels may come in any order.
     private bool Parts(GesDocumentNode value, string typeName, out GesDocumentNode fields)
@@ -777,31 +850,36 @@ internal sealed partial class GesSchemaDocumentCheck
         {
             if (GesLiteralForms.Positions("record", value.Labels) is not { } positions) return Mismatch(value);
             var name = Resolved(value.Children[Array.IndexOf(positions, 0)]);
-            if (name.Kind != GesDocumentNodeKind.Text || name.Name != typeName) return Mismatch(value);
+            if (!IsUnknown(name) && (name.Kind != GesDocumentNodeKind.Text || name.Name != typeName)) return Mismatch(value);
             fields = value.Children[Array.IndexOf(positions, 1)];
         }
 
         fields = Resolved(fields);
-        return Require(value, fields.Kind == GesDocumentNodeKind.Map);
+        return Require(value, fields.Kind == GesDocumentNodeKind.Map || IsUnknown(fields));
     }
 
     // A handle Map: handle keys of the key type, within the maximum count, and values of the element union.
     private bool HandleMap(GesResolvedType type, GesResolvedHandle key, GesDocumentNode value)
     {
-        if (!Require(value, value.Kind == GesDocumentNodeKind.Map) || !Rule(GesSchemaRules.Count(type, value.Labels.Length), value.Start)) return false;
+        if (!Require(value, value.Kind == GesDocumentNodeKind.Map) || !Counts(GesSchemaRules.Count(type, value.Labels.Length), value)) return false;
         for (var index = 0; index < value.Labels.Length; index++)
         {
             var offset = value.KeyOffsets.Length > index ? value.KeyOffsets[index] : value.Start;
-            if (!value.IsHandleKey(index)) return Fail(FieldType, offset);
+            if (!value.IsHandleKey(index))
+            {
+                if (Fail(FieldType, offset) || Past(value.Children[index])) continue;
+                return false;
+            }
+
             var handle = GesHandle.Parse(value.Labels[index]);
             Enter(handle);
             Enter("key");
-            var holds = HandleRule(key, false, handle, offset);
+            var holds = HandleRule(key, false, handle, offset) || Past(null);
             Leave();
             if (holds)
             {
                 Enter("value");
-                holds = Union(type.Element!, value.Children[index]);
+                holds = Union(type.Element!, value.Children[index]) || Past(value.Children[index]);
                 Leave();
             }
 
@@ -823,45 +901,59 @@ internal sealed partial class GesSchemaDocumentCheck
     private bool Box(GesResolvedType type, GesDocumentNode value)
     {
         if (!Parts(value, "Box", out var fields)) return false;
+        if (IsUnknown(fields)) return Unsure();
         var seen = 0;
         for (var index = 0; index < fields.Labels.Length; index++)
         {
             var corner = fields.Labels[index] switch { "lower" => 1, "upper" => 2, _ => 0 };
-            if (corner == 0) return Fail(UnknownField, fields.KeyOffsets[index], fields.Labels[index]);
+            var child = fields.Children[index];
+            if (corner == 0)
+            {
+                if (Fail(UnknownField, fields.KeyOffsets[index], fields.Labels[index]) || Past(child)) continue;
+                return false;
+            }
+
             seen |= corner;
             Enter(fields.Labels[index]);
-            var holds = Spatial(type, Resolved(fields.Children[index]), GesDocumentNodeKind.Point);
+            var holds = Corner(type, child) || Past(child);
             Leave();
             if (!holds) return false;
         }
 
-        return seen == 3 || Fail(MissingField, value.Start);
+        return seen == 3 || (IsBroken(fields) ? Unsure() : Fail(MissingField, value.Start));
     }
 
     // A Disc is the Map of its centre, a Point, and its radius, a number of the unit, or a Record "Disc" of them.
     private bool Disc(GesResolvedType type, GesDocumentNode value)
     {
         if (!Parts(value, "Disc", out var fields)) return false;
+        if (IsUnknown(fields)) return Unsure();
         var seen = 0;
         for (var index = 0; index < fields.Labels.Length; index++)
         {
             var part = fields.Labels[index] switch { "center" => 1, "radius" => 2, _ => 0 };
-            if (part == 0) return Fail(UnknownField, fields.KeyOffsets[index], fields.Labels[index]);
+            var child = fields.Children[index];
+            if (part == 0)
+            {
+                if (Fail(UnknownField, fields.KeyOffsets[index], fields.Labels[index]) || Past(child)) continue;
+                return false;
+            }
+
             seen |= part;
-            var child = Resolved(fields.Children[index]);
             Enter(fields.Labels[index]);
-            var holds = part == 1 ? Spatial(type, child, GesDocumentNodeKind.Point) : Radius(type, child);
+            var holds = (part == 1 ? Corner(type, child) : Radius(type, Resolved(child))) || Past(child);
             Leave();
             if (!holds) return false;
         }
 
-        return seen == 3 || Fail(MissingField, value.Start);
+        return seen == 3 || (IsBroken(fields) ? Unsure() : Fail(MissingField, value.Start));
     }
 
     // A radius of the Disc's unit, whose magnitude lies within the block's radius, as a disc takes the magnitude, or zero when
     // the block leaves it out.
     private bool Radius(GesResolvedType type, GesDocumentNode value)
     {
+        if (IsUnknown(value)) return Unsure();
         if (!Require(value, value.Kind == GesDocumentNodeKind.Number)) return false;
         var number = value.Number;
         return Rule(GesSchemaRules.Radius(type, _parameters, number.Kind == GesNumberLiteralKind.Percentage, number.Unit, number.Kind == GesNumberLiteralKind.Integer, number.IntegerValue, number.FloatValue), value.Start);
@@ -881,7 +973,7 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (value.Kind != GesDocumentNodeKind.Form || value.Name is "record" or "range" or "series" or "message" or "handler") return value;
         var known = _resolved ??= new();
-        if (!known.TryGetValue(value, out var resolved)) known[value] = resolved = GesDocumentReading.Resolve(value);
+        if (!known.TryGetValue(value, out var resolved)) known[value] = resolved = _findings is not null && HoldsUnknown(value) ? GesDocumentNode.Error(value.Start) : GesDocumentReading.Resolve(value);
         return resolved;
     }
 
@@ -912,5 +1004,7 @@ internal sealed partial class GesSchemaDocumentCheck
 
     // A value its type does not read; a bare name or block keeps the error plain reading reports.
     private bool Mismatch(GesDocumentNode value)
-        => value.Kind is GesDocumentNodeKind.Name or GesDocumentNodeKind.Block ? Fail(value.Pending!.Code, value.Pending.Start) : Fail(FieldType, value.Start);
+        => value.Kind is not (GesDocumentNodeKind.Name or GesDocumentNodeKind.Block) ? Fail(FieldType, value.Start)
+            : value.Kind == GesDocumentNodeKind.Block && (IsBroken(value) || value.Positional is { } positional && IsUnknown(positional)) ? Unsure()
+            : Fail(value.Pending!.Code, value.Pending.Start);
 }

@@ -239,7 +239,7 @@ and a changed build file is read again, an invalid one leaving the previous in u
         }
     }
 
-    // Checks the build file against the built-in schema and reports the first error as `document check` does.
+    // Checks the build file against the built-in schema and reports its errors as `document check` does.
     private static bool CheckDocument(string display, string text)
     {
         var header = ToolDocumentSchemas.Header(text);

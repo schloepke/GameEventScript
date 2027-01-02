@@ -3599,7 +3599,8 @@ The convenient path converts between `GesValue` and the wire.
 `.gesd` documents use the same schemas through their
 [schema header](Documents.md#schema-header). Plain reading stays as specified there; a
 separate operation, `CheckDocument`, belongs to the schema set, which follows the header, or
-to a `GesSchema`, which ignores it, and takes optional parameters.
+to a `GesSchema`, which ignores it, and takes optional parameters. It fails with the first error; `ValidateDocument` of the set finds
+[all of them](Documents.md#all-errors) (*Since: Unreleased*).
 
 - `:Schema(:DriveUnit)` names a `schema` of the set. `:Schema('DriveUnit.gess')` names
   the source with exactly that name, whose declarations are available and that holds exactly
@@ -3612,7 +3613,8 @@ to a `GesSchema`, which ignores it, and takes optional parameters.
   takes none. Units are not cast implicitly. A [bare name](Documents.md#type-directed-names) that the set does not
   declare is `document.unknownName`.
 - An explicit form counts as the value it constructs, so `:Number(3, 'm')` checks like `3m`.
-  A position inside such a value is reported at the form. A form that constructs `nothing`
+  A position inside such a value is reported at the form. The fields of a `:Record(...)` that are written as a Map have their own positions, and fields that a
+  form constructs stand at that form: in `:Record('Unit', :Map([count: 13]))` the error is at the inner `:Map`. A form that constructs `nothing`
   is `document.invalidLiteral`, as in [reading](Documents.md).
 - A union accepts a value that satisfies one of its alternatives, tried in source order;
   the first one decides. A value that satisfies none reports the error of the alternative that got furthest into it:

@@ -34,25 +34,20 @@ internal static class RunShow
         }
         // A document read without error can still fail to construct an explicit form, or break the built-in schema that its
         // header names (specs/Build.md#built-in-schemas). A store file is no document that could be read alone.
-        if (language == GesSyntaxLanguage.Gesd && marks.Count == 0 && !ToolStores.IsStore(text, out _))
+        if (language == GesSyntaxLanguage.Gesd && !ToolStores.IsStore(text, out _))
         {
             var schema = ToolDocumentSchemas.Header(text);
-            if (schema.Kind == GesDocumentSchemaSyntax.Type && ToolBuiltinSchemas.Find(schema.Name) is { } provider)
+            var set = schema.Kind == GesDocumentSchemaSyntax.Type ? ToolBuiltinSchemas.Find(schema.Name)?.Set : null;
+            // Without its schema nobody knows the bare names of a document that names one, so they count only without another error.
+            if (set is not null || schema.Kind == GesDocumentSchemaSyntax.None || marks.Count == 0)
             {
-                try
+                marks.Clear();
+                foreach (var error in (set?.ValidateDocument(text, null, GesDocumentLimits.Stores) ?? GesDocument.Validate(text, GesDocumentLimits.Stores)).Diagnostics)
                 {
-                    provider.Set.CheckDocument(text, null, GesDocumentLimits.Stores);
+                    var place = error.SourceLocation;
+                    var (line, column) = (place?.Line ?? 1, place?.Column ?? 1);
+                    marks.Add(new Mark(line, column, place is not null && place.EndLine == line ? Math.Max(1, place.EndColumn!.Value - column) : 1, error.Code, error.Message));
                 }
-                catch (GesSchemaException exception)
-                {
-                    var (line, column) = (Math.Max(1, exception.Line), Math.Max(1, exception.Column));
-                    marks.Add(new Mark(line, column, FormLength(lines, line, column), exception.Code, exception.Message));
-                }
-            }
-            else
-            {
-                ToolDocuments.Read(text, GesDocumentLimits.Stores, out var error);
-                if (error is { } found) marks.Add(new Mark(found.Line, found.Column, FormLength(lines, found.Line, found.Column), found.Code, found.Message));
             }
         }
 
@@ -97,18 +92,6 @@ internal static class RunShow
             else if (!char.IsLowSurrogate(c)) column++;
         }
         return (line, column);
-    }
-
-    // A construction error points at the `:` of its form; the mark covers `:Name`.
-    private static int FormLength(string[] lines, int line, int column)
-    {
-        if (line > lines.Length) return 1;
-        var source = lines[line - 1];
-        var start = Prefix(source, column - 1).Length;
-        if (start >= source.Length || source[start] != ':') return 1;
-        var end = start + 1;
-        while (end < source.Length && (char.IsAsciiLetterOrDigit(source[end]) || source[end] == '_')) end++;
-        return end - start;
     }
 
     private static int ScalarCount(string text, int start, int length)

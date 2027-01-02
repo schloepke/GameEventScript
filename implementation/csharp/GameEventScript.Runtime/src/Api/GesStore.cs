@@ -395,7 +395,7 @@ public sealed partial class GesStore : IGesHandleResolver
             if (!names.Add(root.Name)) throw new ArgumentException($"Two roots are named '{root.Name}'.", nameof(roots));
         }
 
-        return new Reading(read, files.Read, others, limits, states).Run(roots, null);
+        return new Reading(read, files.Read, others, limits, states).Stores(roots, null);
     }
 
     /// <summary>
@@ -461,7 +461,7 @@ public sealed partial class GesStore : IGesHandleResolver
             names[index] = new GesStoreRoot(root.Handle.ToString(), root.Path);
         }
 
-        return new Reading(read, sources.Read, others, limits).Run(names, sources);
+        return new Reading(read, sources.Read, others, limits).Stores(names, sources);
     }
 
     /// <summary>
@@ -482,7 +482,7 @@ public sealed partial class GesStore : IGesHandleResolver
         if (type is null) throw new ArgumentNullException(nameof(type));
         if (text is null) throw new ArgumentNullException(nameof(text));
         Types([type]);
-        return new Reading([], static (_, _) => null, Dependencies([], stores), limits).RunState(type, text);
+        return new Reading([], static (_, _) => null, Dependencies([], stores), limits).State(type, text);
     }
 
     /// <summary>Returns whether the store holds an entry for a handle's identity, its id and part; its version is not compared.</summary>
@@ -662,6 +662,12 @@ public sealed partial class GesStore : IGesHandleResolver
 
         internal string Path { get; } = path;
 
+        // The containers of the file in which an entry failed to read; null without one.
+        internal HashSet<GesDocumentNode>? Broken { get; init; }
+
+        // The errors of the file behind those its entries report one by one.
+        internal int Uncounted { get; set; }
+
         // The locations of the file's offsets; null without a text.
         internal GesDocumentLines? Lines { get; } = text is null ? null : new GesDocumentLines(text);
 
@@ -704,6 +710,9 @@ public sealed partial class GesStore : IGesHandleResolver
         internal List<GesDocumentNode> TypeNames { get; } = [];
 
         internal bool Broken { get; set; }
+
+        // The references of the value and its Map keys that name nothing, where all errors are asked for.
+        internal HashSet<(GesDocumentNode Node, int KeyIndex)>? Unknown { get; set; }
 
         // Whether the entry is a state document read alone (ReadState), which has no id and whose own references name
         // entries of its type's given store.
@@ -772,6 +781,14 @@ public sealed partial class GesStore : IGesHandleResolver
         internal Dictionary<string, Pending> Ids { get; } = new(StringComparer.Ordinal);
 
         internal string[] SortedIds { get; set; } = [];
+
+        // Whether the store may hold more ids than were read, because an error hides them, so that an unknown one is no error.
+        internal bool IsIncomplete { get; set; }
+
+        // The Text ids of entries that were left out because their id is too long.
+        internal HashSet<string>? Rejected { get; set; }
+
+        internal bool MayHold(string id) => IsIncomplete || Rejected?.Contains(id) == true;
 
         // The state declaration as the one schema type of an entry's value.
         internal List<GesResolvedType> StateTypes { get; } = !type.IsInternal && type.Resolved.State is { } state ? [new GesResolvedType { Kind = GesSchemaTypeKind.Reference, Reference = state }] : [];
@@ -878,6 +895,19 @@ public sealed partial class GesStore : IGesHandleResolver
         // A host snapshot may hold parts whose root a transaction removed (GameEventScriptHost.LoadStores).
         private readonly bool _missingRoots;
 
+        // Whether reading goes on behind errors. The first reading ends at them and a second one finds them all, from the texts the
+        // first one was given.
+        private readonly bool _all;
+        private readonly Dictionary<(string Root, string Path), string?> _texts;
+
+        // The reading that finds all errors.
+        private Reading(Reading first)
+            : this(first._types, first._fetch, first._dependencies, first._limits, first._states, first._missingRoots)
+        {
+            _all = true;
+            _texts = first._texts;
+        }
+
         internal Reading(GesHandleType[] types, Fetch files, Dictionary<string, GesStore> dependencies, GesDocumentLimits? limits, GesInternalStates? states = null, bool missingRoots = false)
         {
             _limits = limits ?? GesDocumentLimits.Default;
@@ -886,6 +916,7 @@ public sealed partial class GesStore : IGesHandleResolver
             _types = types;
             _fetch = files;
             _dependencies = dependencies;
+            _texts = [];
             _names = new string[types.Length];
             for (var index = 0; index < types.Length; index++)
             {
@@ -894,7 +925,30 @@ public sealed partial class GesStore : IGesHandleResolver
             }
         }
 
-        internal GesStore[] Run(IReadOnlyList<GesStoreRoot> roots, HandleSources? sources)
+        internal GesStore[] Stores(IReadOnlyList<GesStoreRoot> roots, HandleSources? sources)
+        {
+            if (Run(roots, sources) is { } stores) return stores;
+            var all = new Reading(this);
+            all.Run(roots, sources);
+            throw new GesStoreException((all._diagnostics.Count > 0 ? all : this).Sorted());
+        }
+
+        internal GesValue State(GesHandleType type, string text)
+        {
+            if (RunState(type, text) is { } state) return state;
+            var all = new Reading(this);
+            all.RunState(type, text);
+            throw new GesStoreException((all._diagnostics.Count > 0 ? all : this).Sorted());
+        }
+
+        private string? Text(string root, string path)
+        {
+            if (_texts.TryGetValue((root, path), out var known)) return known;
+            return _texts[(root, path)] = _fetch(root, path);
+        }
+
+        // The stores, or null with an error.
+        private GesStore[]? Run(IReadOnlyList<GesStoreRoot> roots, HandleSources? sources)
         {
             var named = new HashSet<string>(StringComparer.Ordinal);
             var complete = true;
@@ -913,6 +967,8 @@ public sealed partial class GesStore : IGesHandleResolver
                 else complete = false;
             }
 
+            if (!complete) Incomplete(_names);
+
             // A requested type that no root file names, once every root file was read: at the header of the first.
             if (complete && roots.Count > 0)
             {
@@ -924,12 +980,12 @@ public sealed partial class GesStore : IGesHandleResolver
 
             // Ids and entries are checked in one pass: an entry whose key the id check rejects is skipped by the entry check,
             // so a duplicate id and an unknown reference elsewhere are reported together.
-            if (_diagnostics.Count == 0)
+            if (_diagnostics.Count == 0 || _all)
             {
                 CheckIds();
                 CheckEntries();
             }
-            if (_diagnostics.Count > 0) throw new GesStoreException(Sorted());
+            if (_diagnostics.Count > 0) return null;
             var read = sources?.Read() ?? [];
             var result = new GesStore[_types.Length];
             for (var index = 0; index < result.Length; index++)
@@ -945,14 +1001,16 @@ public sealed partial class GesStore : IGesHandleResolver
         }
 
         // Reads a state document of `type` alone: its references resolve against the dependencies, the type's own store included.
-        internal GesValue RunState(GesHandleType type, string text)
+        private GesValue? RunState(GesHandleType type, string text)
         {
             var owner = new TypeReading(type);
-            var file = AddFile("", "", text);
-            var syntax = GesDocumentReader.Read(text, references: true, names: true, _limits.Scalars, _limits.Items);
+            var syntax = ReadDocument(text);
+            var file = AddFile("", "", text, syntax.Broken);
             Pending? pending = null;
             if (GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items).IsStore) Report(file, -1, GesStoreException.ImportKind, "The document is a store file, not a state document.");
-            else if (syntax.Diagnostic is { } diagnostic) ReportDocument(file, diagnostic);
+            else if (ReportDocument(file, syntax) && !Goes(syntax))
+            {
+            }
             else if (syntax.Schema != GesDocumentSchemaSyntax.Type) Report(file, -1, GesStoreException.ImportKind, "The document names no state type in a :Schema header.");
             else if (syntax.SchemaName != type.StateName)
                 Report(file, -1, GesStoreException.ImportType, $"The document is a :{syntax.SchemaName} document, not a :{type.StateName} state.");
@@ -961,12 +1019,18 @@ public sealed partial class GesStore : IGesHandleResolver
                 var item = new GesStoreItem(GesStoreItemKind.EntryImport, type.Name, "", "", -1, null, "", -1);
                 pending = new Pending(owner, file, item, file, syntax.Root!) { Alone = true, Kept = true };
                 Collect(pending, pending.Value, owner.StateTypes);
-                if (!pending.Broken && Check(pending)) CheckNames(pending);
+                if (Holds(pending) || _all) CheckNames(pending);
             }
 
-            if (_diagnostics.Count > 0) throw new GesStoreException(Sorted());
-            return pending!.AloneState;
+            return _diagnostics.Count > 0 ? null : pending!.AloneState;
         }
+
+        private GesDocumentSyntax ReadDocument(string text)
+            => _all ? GesDocumentReader.ReadAll(text, references: true, names: true, _limits.Scalars, _limits.Items)
+                : GesDocumentReader.Read(text, references: true, names: true, _limits.Scalars, _limits.Items);
+
+        // Whether the entries of a document with reading errors are checked as far as they were read.
+        private bool Goes(GesDocumentSyntax syntax) => _all && syntax.HasReadableHeader && syntax.Root is not null;
 
         // Step 1: the parts of a root file of the read types and, at each import, the imported file. Returns the header's types, or
         // null when the root file failed or holds none of the read types. An import chain can be as long as the store has files, so
@@ -988,17 +1052,19 @@ public sealed partial class GesStore : IGesHandleResolver
                         case GesStoreItemKind.Section:
                             break;
                         case GesStoreItemKind.Import when item.Section.Length == 0:
-                            if (Imported(file, item) is { } rooted) OpenStoreFile(root, rooted, file, item.PathOffset, open.Wanted, null, open.Syntax.TypeNames);
+                            if (Imported(file, item) is not { } rooted || OpenStoreFile(root, rooted, file, item.PathOffset, open.Wanted, null, open.Syntax.TypeNames) is null) Incomplete(open.Wanted);
                             break;
                         case GesStoreItemKind.Import:
-                            if (open.Wanted.Contains(item.Section) && Imported(file, item) is { } imported)
-                                OpenStoreFile(root, imported, file, item.PathOffset, [item.Section], item.Section, null);
+                            if (open.Wanted.Contains(item.Section)
+                                && (Imported(file, item) is not { } imported || OpenStoreFile(root, imported, file, item.PathOffset, [item.Section], item.Section, null) is null))
+                                Incomplete([item.Section]);
                             break;
                         case GesStoreItemKind.Entry:
                             if (open.Wanted.Contains(item.Section)) Add(new Pending(_reading[item.Section], file, item, file, item.Value!));
                             break;
                         default:
-                            if (open.Wanted.Contains(item.Section)) ReadStateDocument(file, item, _reading[item.Section]);
+                            if (open.Wanted.Contains(item.Section) && !ReadStateDocument(file, item, _reading[item.Section]) && _all)
+                                Add(new Pending(_reading[item.Section], file, item, file, GesDocumentNode.Error(item.PathOffset)));
                             break;
                     }
                 }
@@ -1066,11 +1132,11 @@ public sealed partial class GesStore : IGesHandleResolver
             return syntax.TypeNames;
         }
 
-        // Reads a store file the first time it is reached and reports its kind, its first reading error and its sections of
+        // Reads a store file the first time it is reached and reports its kind, its reading errors and its sections of
         // types its header does not name.
         private (SourceFile File, GesStoreSyntax Syntax)? Parse(string root, string path, SourceFile? importer, int importOffset)
         {
-            var text = _fetch(root, path);
+            var text = Text(root, path);
             if (text is null)
             {
                 if (importer is null) Report(AddFile(root, path, null), -1, GesStoreException.ImportMissing, $"The root '{root}' has no file '{path}'.");
@@ -1078,8 +1144,8 @@ public sealed partial class GesStore : IGesHandleResolver
                 return null;
             }
 
-            var file = AddFile(root, path, text);
-            var syntax = GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items);
+            var syntax = _all ? GesDocumentReader.ReadStoreAll(text, _limits.Scalars, _limits.Items) : GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items);
+            var file = AddFile(root, path, text, syntax.Broken);
             if (!syntax.IsStore)
             {
                 if (importer is null) Report(file, syntax.HeaderOffset, GesStoreException.ImportKind, $"'{path}' is no store file.");
@@ -1089,8 +1155,10 @@ public sealed partial class GesStore : IGesHandleResolver
 
             if (syntax.Diagnostic is { } diagnostic)
             {
-                ReportDocument(file, diagnostic);
-                return null;
+                if (_all) foreach (var error in syntax.Diagnostics) ReportDocument(file, error);
+                else ReportDocument(file, diagnostic);
+                if (!_all || !syntax.HasReadableHeader || syntax.Diagnostics[^1].LimitName is not null) return null;
+                Incomplete(syntax.TypeNames);
             }
 
             foreach (var item in syntax.Items)
@@ -1111,51 +1179,41 @@ public sealed partial class GesStore : IGesHandleResolver
             return builder.ToString();
         }
 
+        // Notes that stores may hold ids nobody knows.
+        private void Incomplete(IEnumerable<string> types)
+        {
+            foreach (var type in types)
+                if (_reading.TryGetValue(type, out var reading)) reading.IsIncomplete = true;
+        }
+
         private void Add(Pending pending)
         {
             _pending.Add(pending);
             pending.Owner.Pending.Add(pending);
         }
 
-        // The state document of `key: import 'path'`.
-        private void ReadStateDocument(SourceFile file, GesStoreItem item, TypeReading owner)
+        // The state document of `key: import 'path'`; false when it gives no value to check.
+        private bool ReadStateDocument(SourceFile file, GesStoreItem item, TypeReading owner)
         {
-            if (Imported(file, item) is not { } path) return;
-            var text = _fetch(file.Root, path);
+            if (Imported(file, item) is not { } path) return false;
+            var text = Text(file.Root, path);
 
-            if (text is null)
-            {
-                Report(file, item.PathOffset, GesStoreException.ImportMissing, $"The root '{file.Root}' has no file '{path}'.");
-                return;
-            }
-
-            var syntax = GesDocumentReader.Read(text, references: true, names: true, _limits.Scalars, _limits.Items);
-            if (GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items).IsStore)
-            {
-                Report(file, item.PathOffset, GesStoreException.ImportKind, $"'{path}' is a store file, not a state document.");
-                return;
-            }
-
-            var document = AddFile(file.Root, path, text);
-            if (syntax.Diagnostic is { } diagnostic)
-            {
-                ReportDocument(document, diagnostic);
-                return;
-            }
-
-            if (syntax.Schema != GesDocumentSchemaSyntax.Type)
-            {
-                Report(file, item.PathOffset, GesStoreException.ImportKind, $"'{path}' names no state type in a :Schema header.");
-                return;
-            }
-
+            if (text is null) return Refuse(GesStoreException.ImportMissing, $"The root '{file.Root}' has no file '{path}'.");
+            var syntax = ReadDocument(text);
+            if (GesDocumentReader.ReadStore(text, _limits.Scalars, _limits.Items).IsStore) return Refuse(GesStoreException.ImportKind, $"'{path}' is a store file, not a state document.");
+            var document = AddFile(file.Root, path, text, syntax.Broken);
+            if (ReportDocument(document, syntax) && !Goes(syntax)) return false;
+            if (syntax.Schema != GesDocumentSchemaSyntax.Type) return Refuse(GesStoreException.ImportKind, $"'{path}' names no state type in a :Schema header.");
             if (syntax.SchemaName != owner.Type.StateName)
-            {
-                Report(file, item.PathOffset, GesStoreException.ImportType, $"'{path}' is a :{syntax.SchemaName} document, not a :{owner.Type.StateName} state.");
-                return;
-            }
-
+                return Refuse(GesStoreException.ImportType, $"'{path}' is a :{syntax.SchemaName} document, not a :{owner.Type.StateName} state.");
             Add(new Pending(owner, file, item, document, syntax.Root!));
+            return true;
+
+            bool Refuse(string code, string message)
+            {
+                Report(file, item.PathOffset, code, message);
+                return false;
+            }
         }
 
         private string? Imported(SourceFile file, GesStoreItem item)
@@ -1177,12 +1235,16 @@ public sealed partial class GesStore : IGesHandleResolver
                 {
                     if (modules.Add((pending.KeyFile, name.ModuleOffset)))
                         Report(pending.KeyFile, name.ModuleOffset, GesStoreException.UnexpectedModule, $"@{type.Name} has no Text ids of its own; its entries are not grouped in modules.");
+                    pending.Owner.IsIncomplete = true;
                     continue;
                 }
 
                 if (Identity(pending, type, name) is { } problem)
                 {
-                    Report(pending.KeyFile, pending.Item.KeyOffset, GesStoreException.InvalidId, problem);
+                    // The key of an entry that could not be read may go on behind its colon.
+                    if (pending.Value.Kind != GesDocumentNodeKind.Error) Report(pending.KeyFile, pending.Item.KeyOffset, GesStoreException.InvalidId, problem);
+                    if (PlainText(type) && pending.Item.Name!.Part is null) (pending.Owner.Rejected ??= new HashSet<string>(StringComparer.Ordinal)).Add(pending.Id);
+                    else pending.Owner.IsIncomplete = true;
                     continue;
                 }
 
@@ -1320,7 +1382,7 @@ public sealed partial class GesStore : IGesHandleResolver
             if (_missingRoots || pending.Root is not { } root) return;
             var rootType = pending.Owner.Type.Root!;
             bool found;
-            if (_reading.TryGetValue(rootType.Name, out var reading)) found = IdOf(rootType, root) is { } id && reading.Ids.ContainsKey(id);
+            if (_reading.TryGetValue(rootType.Name, out var reading)) found = IdOf(rootType, root) is { } id && (reading.Ids.ContainsKey(id) || _all && reading.MayHold(id)) || _all && reading.IsIncomplete;
             else if (_dependencies.TryGetValue(rootType.Name, out var store)) found = store.Contains(root);
             else return;
             if (found) return;
@@ -1429,7 +1491,7 @@ public sealed partial class GesStore : IGesHandleResolver
             if (types.Count > 1)
             {
                 types.Sort(GesText.ScalarComparer);
-                Fail(pending, offset, GesStoreException.AmbiguousReference, $"@{name} may name an entry of @{string.Join(", @", types)}; write the complete handle.");
+                Fail(pending, node, keyIndex, offset, GesStoreException.AmbiguousReference, $"@{name} may name an entry of @{string.Join(", @", types)}; write the complete handle.");
                 return;
             }
 
@@ -1453,7 +1515,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 owner.Ids.TryGetValue(name, out var atRoot);
                 if (inModule is not null && atRoot is not null)
                 {
-                    Fail(pending, offset, GesStoreException.AmbiguousReference, $"@{name} names both {inModule.Id} and the root entry {atRoot.Id}.");
+                    Fail(pending, node, keyIndex, offset, GesStoreException.AmbiguousReference, $"@{name} names both {inModule.Id} and the root entry {atRoot.Id}.");
                     return;
                 }
 
@@ -1462,13 +1524,13 @@ public sealed partial class GesStore : IGesHandleResolver
 
             if (target is null)
             {
-                FailUnknown(pending, offset, "@" + name, name, pending.Item.Module, owner, null);
+                FailUnknown(pending, node, keyIndex, offset, "@" + name, name, pending.Item.Module, owner, null);
                 return;
             }
 
             if (pinned && !Hashed(owner.Type))
             {
-                Fail(pending, offset, GesStoreException.InvalidPin, $"@{owner.Type.Name} has no content hash to pin @{name} to.");
+                Fail(pending, node, keyIndex, offset, GesStoreException.InvalidPin, $"@{owner.Type.Name} has no content hash to pin @{name} to.");
                 return;
             }
 
@@ -1486,7 +1548,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 type = reading.Type;
                 if (!reading.Ids.TryGetValue(name, out own))
                 {
-                    FailUnknown(pending, offset, "@" + name, name, "", reading, null);
+                    FailUnknown(pending, node, keyIndex, offset, "@" + name, name, "", reading, null);
                     return;
                 }
             }
@@ -1496,19 +1558,19 @@ public sealed partial class GesStore : IGesHandleResolver
                 other = store[name];
                 if (other is null)
                 {
-                    FailUnknown(pending, offset, "@" + name, name, "", null, store);
+                    FailUnknown(pending, node, keyIndex, offset, "@" + name, name, "", null, store);
                     return;
                 }
             }
             else
             {
-                Fail(pending, offset, GesStoreException.UnknownReference, $"No store of @{typeName} is known to resolve @{name}.");
+                Fail(pending, node, keyIndex, offset, GesStoreException.UnknownReference, $"No store of @{typeName} is known to resolve @{name}.");
                 return;
             }
 
             if (pinned && !Hashed(type))
             {
-                Fail(pending, offset, GesStoreException.InvalidPin, $"@{typeName} has no content hash to pin @{name} to.");
+                Fail(pending, node, keyIndex, offset, GesStoreException.InvalidPin, $"@{typeName} has no content hash to pin @{name} to.");
                 return;
             }
 
@@ -1521,7 +1583,7 @@ public sealed partial class GesStore : IGesHandleResolver
         {
             if (!GesHandle.TryRead(text, out var handle))
             {
-                if (pinned) Fail(pending, offset, GesStoreException.InvalidPin, $"{text} names no store entry to pin to.");
+                if (pinned) Fail(pending, node, keyIndex, offset, GesStoreException.InvalidPin, $"{text} names no store entry to pin to.");
                 return;
             }
 
@@ -1530,13 +1592,13 @@ public sealed partial class GesStore : IGesHandleResolver
                 var id = IdOf(reading.Type, handle);
                 if (id is null || !reading.Ids.TryGetValue(id, out var target))
                 {
-                    if (pinned || id is null) FailUnknown(pending, offset, text, id ?? "", "", reading, null);
+                    if (pinned || id is null) FailUnknown(pending, node, keyIndex, offset, text, id ?? "", "", reading, null);
                     return;
                 }
 
                 if (pinned && !Hashed(reading.Type))
                 {
-                    Fail(pending, offset, GesStoreException.InvalidPin, $"@{reading.Type.Name} has no content hash to pin {text} to.");
+                    Fail(pending, node, keyIndex, offset, GesStoreException.InvalidPin, $"@{reading.Type.Name} has no content hash to pin {text} to.");
                     return;
                 }
 
@@ -1546,7 +1608,7 @@ public sealed partial class GesStore : IGesHandleResolver
 
             if (!_dependencies.TryGetValue(handle.TypeName, out var store))
             {
-                if (pinned) Fail(pending, offset, GesStoreException.InvalidPin, $"No store of @{handle.TypeName} is known to pin {text} to.");
+                if (pinned) Fail(pending, node, keyIndex, offset, GesStoreException.InvalidPin, $"No store of @{handle.TypeName} is known to pin {text} to.");
                 return;
             }
 
@@ -1554,13 +1616,13 @@ public sealed partial class GesStore : IGesHandleResolver
             if ((known is null ? null : store[known]) is not { } entry)
             {
                 if (!pinned && known is not null) return;
-                FailUnknown(pending, offset, text, known ?? "", "", null, store);
+                FailUnknown(pending, node, keyIndex, offset, text, known ?? "", "", null, store);
                 return;
             }
 
             if (pinned && !Hashed(store.Type))
             {
-                Fail(pending, offset, GesStoreException.InvalidPin, $"@{handle.TypeName} has no content hash to pin {text} to.");
+                Fail(pending, node, keyIndex, offset, GesStoreException.InvalidPin, $"@{handle.TypeName} has no content hash to pin {text} to.");
                 return;
             }
 
@@ -1574,7 +1636,7 @@ public sealed partial class GesStore : IGesHandleResolver
             if (first.State != 0) return;
             if (first.Links.Count == 0)
             {
-                first.State = !first.Broken && Check(first) ? 2 : 3;
+                first.State = Holds(first) ? 2 : 3;
                 return;
             }
 
@@ -1591,8 +1653,18 @@ public sealed partial class GesStore : IGesHandleResolver
                 }
 
                 chain.RemoveAt(chain.Count - 1);
-                pending.State = !pending.Broken && Check(pending) ? 2 : 3;
+                pending.State = Holds(pending) ? 2 : 3;
             }
+        }
+
+        // Checks an entry; one with an error is checked as far as it was read where all errors are asked for.
+        private bool Holds(Pending pending)
+        {
+            if (!_all) return !pending.Broken && Check(pending);
+            if (pending.Value.Kind == GesDocumentNodeKind.Error) return false;
+            var found = _diagnostics.Count;
+            CheckAll(pending);
+            return _diagnostics.Count == found && !pending.Broken && !pending.Value.HoldsErrors(pending.ValueFile.Broken) && Check(pending);
         }
 
         // The next entry on a pin chain: the first pinned one that is not checked yet. An entry that pins itself through the chain or
@@ -1614,31 +1686,81 @@ public sealed partial class GesStore : IGesHandleResolver
             return null;
         }
 
-        // Replaces the links by handles, builds the state and checks it against the state schema.
-        private bool Check(Pending pending)
+        // The value with handles in place of its links, and error nodes in place of those that name nothing. `broken` takes the copies of
+        // the containers it holds.
+        private GesDocumentNode Linked(Pending pending, HashSet<GesDocumentNode>? broken)
         {
-            var replacements = new Dictionary<GesDocumentNode, string>();
-            var keys = new Dictionary<(GesDocumentNode, int), string>();
-            var type = pending.Owner.Type;
+            var links = new Replacements { Unknown = pending.Unknown, Broken = broken };
             foreach (var link in pending.Links)
             {
+                if (link is { Pinned: true, Own: { Entry: null } })
+                {
+                    (links.Unknown ??= []).Add((link.Node, link.KeyIndex));
+                    continue;
+                }
+
                 var handle = link.Other is { } other
                     ? link.Pinned ? other.Handle : other.Handle.WithoutVersion()
                     : link.Pinned ? link.Own!.Entry!.Handle : link.Own!.Identity!;
-                if (link.KeyIndex < 0) replacements[link.Node] = handle.ToString();
-                else keys[(link.Node, link.KeyIndex)] = handle.ToString();
+                if (link.KeyIndex < 0) links.Values[link.Node] = handle.ToString();
+                else links.Keys[(link.Node, link.KeyIndex)] = handle.ToString();
             }
 
-            var typeNames = new Dictionary<GesDocumentNode, GesDocumentNode>();
             foreach (var reference in pending.TypeNames)
             {
                 var name = GesDocumentNode.BareName(GesDocumentNameForm.Type, "@" + reference.Name, [],
                     new GesDocumentDiagnostic(GesSchemaDocumentCheck.FieldType, reference.Start, reference.Start + 1));
                 name.Start = reference.Start;
-                typeNames[reference] = name;
+                links.Names[reference] = name;
             }
 
-            var root = replacements.Count + keys.Count + typeNames.Count == 0 ? pending.Value : Replace(pending.Value, replacements, keys, typeNames);
+            return links.Values.Count + links.Keys.Count + links.Names.Count == 0 && links.Unknown is null ? pending.Value : Replace(pending.Value, links);
+        }
+
+        // What takes the place of the links in a value: the handles of references and of Map keys, and the names of types.
+        private sealed class Replacements
+        {
+            internal Dictionary<GesDocumentNode, string> Values { get; } = new();
+
+            internal Dictionary<(GesDocumentNode, int), string> Keys { get; } = new();
+
+            internal Dictionary<GesDocumentNode, GesDocumentNode> Names { get; } = new();
+
+            internal HashSet<(GesDocumentNode Node, int KeyIndex)>? Unknown { get; set; }
+
+            internal HashSet<GesDocumentNode>? Broken { get; init; }
+        }
+
+        // Reports all errors of an entry's value, as far as it was read and its references name entries.
+        private void CheckAll(Pending pending)
+        {
+            var file = pending.ValueFile;
+            var lines = file.Lines!;
+            var broken = new HashSet<GesDocumentNode>(file.Broken ?? []);
+            var root = Linked(pending, broken);
+            var unknown = new HashSet<GesDocumentNode>();
+            if (pending.Owner.Type.IsInternal) ReportNames(root);
+            var forms = GesDocumentReading.Errors(lines, root, unknown);
+            foreach (var error in forms) ReportDocument(file, error);
+            if (pending.Owner.Type.IsInternal || forms is [.., { LimitName: not null }]) return;
+            var errors = GesSchemaDocumentCheck.Errors(lines, root, pending.Owner.Type.Resolved.State!, null, unknown, broken, out var names, pending.Value.Start, _facts);
+            for (var index = 0; index < errors.Length && index <= GesDocumentValidation.MaximumDiagnostics; index++)
+                ReportException(file, GesSchemaDocumentCheck.Error(lines, errors[index].Code, errors[index].Offset, errors[index].Path, errors[index].Detail));
+            file.Uncounted += Math.Max(0, errors.Length - GesDocumentValidation.MaximumDiagnostics - 1);
+            pending.Names = names;
+
+            void ReportNames(GesDocumentNode node)
+            {
+                if (node is { Kind: GesDocumentNodeKind.Name or GesDocumentNodeKind.Block, Pending: { } error }) ReportDocument(file, error);
+                else foreach (var child in node.Children) ReportNames(child);
+            }
+        }
+
+        // Replaces the links by handles, builds the state and checks it against the state schema.
+        private bool Check(Pending pending)
+        {
+            var type = pending.Owner.Type;
+            var root = Linked(pending, null);
             var lines = pending.ValueFile.Lines!;
             if (type.IsInternal) return CheckInternal(pending, lines, root);
             var declaration = type.Resolved.State!;
@@ -1723,14 +1845,11 @@ public sealed partial class GesStore : IGesHandleResolver
             return true;
         }
 
-        private static GesDocumentNode Replace(
-            GesDocumentNode node,
-            Dictionary<GesDocumentNode, string> replacements,
-            Dictionary<(GesDocumentNode, int), string> keys,
-            Dictionary<GesDocumentNode, GesDocumentNode> names)
+        private static GesDocumentNode Replace(GesDocumentNode node, Replacements links)
         {
-            if (names.TryGetValue(node, out var name)) return name;
-            if (replacements.TryGetValue(node, out var text))
+            if (links.Names.TryGetValue(node, out var name)) return name;
+            if (links.Unknown?.Contains((node, -1)) == true) return GesDocumentNode.Error(node.Start);
+            if (links.Values.TryGetValue(node, out var text))
             {
                 var handle = GesDocumentNode.Handle(text);
                 handle.Start = node.Start;
@@ -1739,39 +1858,64 @@ public sealed partial class GesStore : IGesHandleResolver
 
             if (node.Kind == GesDocumentNodeKind.Block)
             {
-                var positional = node.Positional is { } written ? Replace(written, replacements, keys, names) : null;
-                var parts = Array.ConvertAll(node.Children, child => Replace(child, replacements, keys, names));
-                var body = node.Body is { } list ? Replace(list, replacements, keys, names) : null;
+                var positional = node.Positional is { } written ? Replace(written, links) : null;
+                var parts = Array.ConvertAll(node.Children, child => Replace(child, links));
+                var body = node.Body is { } list ? Replace(list, links) : null;
                 var same = positional == node.Positional && body == node.Body;
                 for (var index = 0; same && index < parts.Length; index++) same = ReferenceEquals(parts[index], node.Children[index]);
-                return same ? node : node.WithParts(positional, parts, body);
+                return same ? node : Copied(node, node.WithParts(positional, parts, body), links);
             }
 
             if (node.Children.Length == 0) return node;
             string[]? labels = null;
             GesDocumentNode[]? children = null;
+            HashSet<int>? unknown = null;
             for (var index = 0; index < node.Children.Length; index++)
             {
-                if (keys.TryGetValue((node, index), out var key))
+                if (links.Keys.TryGetValue((node, index), out var key))
                 {
                     labels ??= (string[])node.Labels.Clone();
                     labels[index] = key;
                 }
+                else if (links.Unknown?.Contains((node, index)) == true)
+                {
+                    (unknown ??= []).Add(index);
+                }
 
-                var child = Replace(node.Children[index], replacements, keys, names);
+                var child = Replace(node.Children[index], links);
                 if (ReferenceEquals(child, node.Children[index])) continue;
                 children ??= (GesDocumentNode[])node.Children.Clone();
                 children[index] = child;
             }
 
-            return labels is null && children is null ? node : node.With(labels ?? node.Labels, children ?? node.Children);
+            if (labels is null && children is null && unknown is null) return node;
+            var copy = Copied(node, node.With(labels ?? node.Labels, children ?? node.Children), links);
+            if (unknown is null) return copy;
+            // Nobody knows the entry of a key that names nothing.
+            copy = copy.Without(unknown);
+            links.Broken?.Add(copy);
+            return copy;
+        }
+
+        private static GesDocumentNode Copied(GesDocumentNode node, GesDocumentNode copy, Replacements links)
+        {
+            if (links.Broken?.Contains(node) == true) links.Broken.Add(copy);
+            return copy;
         }
 
         // An unknown reference; `Sorted` searches its suggestion once the errors stand in their order.
-        private void FailUnknown(Pending pending, int offset, string written, string id, string module, TypeReading? reading, GesStore? store)
+        private void FailUnknown(Pending pending, GesDocumentNode node, int keyIndex, int offset, string written, string id, string module, TypeReading? reading, GesStore? store)
         {
+            if (_all && reading is not null && (reading.MayHold(id) || module.Length > 0 && reading.MayHold(module + "." + id)))
+            {
+                // An error may hide the entry it names.
+                pending.Broken = true;
+                (pending.Unknown ??= []).Add((node, keyIndex));
+                return;
+            }
+
             _unknown.Add(_diagnostics.Count, new UnknownReference(written, id, module, reading, store));
-            Fail(pending, offset, GesStoreException.UnknownReference, $"{written} names no entry.");
+            Fail(pending, node, keyIndex, offset, GesStoreException.UnknownReference, $"{written} names no entry.");
         }
 
         // The error of an unknown reference with the suggestion of specs/Documents.md#references, or as it is without a close id.
@@ -1811,21 +1955,31 @@ public sealed partial class GesStore : IGesHandleResolver
             return best;
         }
 
-        private void Fail(Pending pending, int offset, string code, string message)
+        private void Fail(Pending pending, GesDocumentNode node, int keyIndex, int offset, string code, string message)
         {
             pending.Broken = true;
+            if (_all) (pending.Unknown ??= []).Add((node, keyIndex));
             Report(pending.ValueFile, offset, code, message);
         }
 
-        private SourceFile AddFile(string root, string path, string? text)
+        private SourceFile AddFile(string root, string path, string? text, HashSet<GesDocumentNode>? broken = null)
         {
-            var file = new SourceFile(_files.Count, root, path, text);
+            var file = new SourceFile(_files.Count, root, path, text) { Broken = broken };
             _files.Add(file);
             return file;
         }
 
         private void Report(SourceFile file, int offset, string code, string message)
             => _diagnostics.Add((file, offset, new GesStoreDiagnostic(code, message, file.At(offset), "", null, null)));
+
+        // Reports the reading errors of a document: the first, or all where they are asked for. False without one.
+        private bool ReportDocument(SourceFile file, GesDocumentSyntax syntax)
+        {
+            if (syntax.Diagnostic is not { } diagnostic) return false;
+            if (_all) foreach (var error in syntax.Diagnostics) ReportDocument(file, error);
+            else ReportDocument(file, diagnostic);
+            return true;
+        }
 
         private void ReportDocument(SourceFile file, GesDocumentDiagnostic diagnostic)
         {
@@ -1860,17 +2014,33 @@ public sealed partial class GesStore : IGesHandleResolver
                 compared = (a.Diagnostic.Location.Column ?? 0).CompareTo(b.Diagnostic.Location.Column ?? 0);
                 return compared != 0 ? compared : left.CompareTo(right);
             });
-            var result = new GesStoreDiagnostic[sorted.Length];
+            var result = new List<GesStoreDiagnostic>(Math.Min(sorted.Length, 256));
             var searches = 0;
-            for (var index = 0; index < result.Length; index++)
+            for (var index = 0; index < order.Length;)
             {
-                result[index] = sorted[order[index]].Diagnostic;
-                if (searches == MaximumSuggestionSearches || !_unknown.TryGetValue(order[index], out var unknown)) continue;
-                result[index] = Suggested(result[index], unknown);
-                searches++;
+                // The errors of one file, of which the first ones are reported one by one.
+                var file = sorted[order[index]].File;
+                var end = index;
+                while (end < order.Length && sorted[order[end]].File == file) end++;
+                var shown = Math.Min(end, index + GesDocumentValidation.MaximumDiagnostics);
+                for (; index < shown; index++)
+                {
+                    var diagnostic = sorted[order[index]].Diagnostic;
+                    if (searches < MaximumSuggestionSearches && _unknown.TryGetValue(order[index], out var unknown))
+                    {
+                        diagnostic = Suggested(diagnostic, unknown);
+                        searches++;
+                    }
+
+                    result.Add(diagnostic);
+                }
+
+                if (end == shown) continue;
+                result.Add(new GesStoreDiagnostic(GesDocumentValidation.MoreErrors, GesDocumentValidation.More(end - shown + file.Uncounted), sorted[order[shown]].Diagnostic.Location, "", null, null));
+                index = end;
             }
 
-            return result;
+            return result.ToArray();
         }
     }
 

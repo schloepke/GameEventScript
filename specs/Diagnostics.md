@@ -136,7 +136,8 @@ and always a warning, a send whose message the compiler cannot tell; **Since: Un
 `--scenario` and `--interactive`, print them to standard error as `path(line,column): warning code: message`, also with
 `--quiet`, and keep the exit code; **Since: Unreleased** — warnings of the CLIs.
 
-Documents use the `document.*` codes of [Documents](Documents.md#errors) and stores the
+Documents use the `document.*` codes of [Documents](Documents.md#errors), in a [validation](Documents.md#all-errors) in the phase `document` or, against a schema,
+`schema` (**Since: Unreleased** — the phase), and stores the
 `store.*` codes of [reading a store](Documents.md#reading-a-store); **Since: 0.7.0**
 — stores.
 

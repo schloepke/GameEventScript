@@ -24,7 +24,9 @@ public enum GesDiagnosticPhase
     /// <summary>Execution of script handlers, native handlers, extensions or the publish sink.</summary>
     Runtime = 6,
     /// <summary>Reading, validating or binding schema sources, or checking a document against them; most codes begin with <c>schema.</c>.</summary>
-    Schema = 7
+    Schema = 7,
+    /// <summary>Reading a GES document; codes begin with <c>document.</c>.</summary>
+    Document = 8
 }
 
 /// <summary>Tells whether a diagnostic keeps a script from compiling; the numeric values are stable.</summary>

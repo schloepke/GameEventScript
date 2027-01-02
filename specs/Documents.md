@@ -351,7 +351,7 @@ Swift `GesDocumentError`). It carries a stable `code`, a diagnostic message
 that is not part of the contract, and the 1-based `line` and `column` of the
 offending position, counted in Unicode scalars from the start of the text,
 excluding a leading byte order mark. A line break ends its line; the column of the
-first scalar after it is 1. Reading reports exactly one error. Errors detected
+first scalar after it is 1. Reading reports exactly one error, and a [validation](#all-errors) all of them. Errors detected
 while reading the text, including the input, nesting and item limits, come first,
 in reading order. Only a completely read text is then constructed: failed
 explicit forms and the Range materialization total are reported in construction
@@ -391,6 +391,86 @@ a number with a unit; an invalid one such as `0x10m` or `0x` is
 not form a valid constructor call, such as a Vector with mixed units, reports
 `document.invalidLiteral` at the `:` of the form; an invalid nested argument
 reports its own error first.
+
+### All errors
+
+> **Since: Unreleased**
+
+A validation finds every error of a document: `GesDocument.Validate` those of reading it, and `GesSchemaSet.ValidateDocument` also those
+against its schema. `document check`, `build` and the [highlighting](SyntaxHighlighting.md#ges-documents) show them, and
+[reading a store](#reading-a-store) reports them for each file. Every other operation, such as reading a document at run time, still ends with the first error.
+A document has an error in a validation exactly when that operation fails.
+
+Each error has its phase, code, message and range. Errors of reading and of constructing forms have the phase `document`, those against a schema the
+phase `schema`, also that of a bare word, which the schema may know as a name. They stand in the order of their places; where two stand at one place, that of reading comes first. An error that the
+document has as a whole, such as a header that names no schema of the set, has no place and comes first. The range begins at the position of the error and
+ends with the token there. It is empty where none begins.
+
+At most 100 errors of a document, or of a file of a store, are reported. If there are more, one further error `document.moreErrors` follows, in the phase `document`, at the
+place of the first that was left out. Its message tells how many were.
+
+#### Reading on after an error
+
+A part that cannot be read gives one error, and reading goes on behind it:
+
+| Broken part | Reading goes on |
+| --- | --- |
+| a value or an explicit form | at the end of its entry: the next comma or line break outside the brackets and quotes opened in it, or the bracket that closes its container |
+| a key, or its missing `:` | on the next line of the same container |
+| a bracket that is never closed, or one too many | behind the text whose brackets do not match; nothing in it is judged, because nobody knows where it belongs |
+| a quoted text that is never closed | on the next line |
+| the schema or store header | on the next line; nothing is checked against a schema, and a reference is no error |
+| a limit | not at all |
+
+A bracket too many may be meant for an earlier line, so the text that nobody judges begins at the nearest line before it that is indented like the
+line of the bracket, when that line opens something. It ends with the bracket, or, when a value follows right behind it, at the end of that line
+or before the bracket that closes the container.
+
+In text whose brackets do not match only the first error is reported. When that one is an error of a value, which is wrong wherever it belongs, the
+first bracket without a partner is reported too: one never closed at its place as `document.unclosedBracket`, one too many as `document.unexpectedToken`.
+
+A text over several lines is valid. Only where a document has an error already, a text counts as not closed on its first line when what follows its
+closing quote cannot follow a value, or when its line has an odd number of quotes. So one missing quote is one error at its own place, and not several behind it.
+
+#### Checking beside errors
+
+Every part that was read is checked against the schema, each alone: a field, a List element, a Map entry, the entry of a store. An explicit form with an error inside
+constructs nothing, and only its arguments are judged.
+
+A [union](Schemas.md#document-checking) first looks at the form of a value: its kind, its type name, the word of a tag and the head word of a [block](#blocks).
+
+- If one alternative takes the form, the value is checked like a field of that type, and every error in it is reported, at any depth.
+- If none takes it, the value has one error, that of the document check.
+- If several take it, they are tried in their order. The first that fits is taken. If none fits, the value has one error, that of the alternative that
+  came furthest.
+- If an alternative fits only as far as the value could be read, which is so for every record of which a part could not, it is taken when it is the only one left. Otherwise the value has no further error.
+
+#### Errors that follow from others
+
+An error that another one may have caused is not reported, because it would vanish with the repair of the first:
+
+- A value with an error is present and fits everything. So is a field that lacks its value because of an error.
+- A container in which something could not be read misses no field and has enough elements. A root List in it may declare any name.
+- What depends on such a value is not judged: a field whose type, condition or names come from another one, a default taken from another field, an anchor below it.
+- A field that commas connect with an unreadable part before it may belong to a block in that part, so it is not reported as unknown. In the body of a block, a labelled part that cannot be read directly behind another is silent too.
+- A collection in brackets of which no entry could be read whole may be a List or a Map, so it fits everything.
+- Two parts of one constructed value have one place. Equal errors of them are reported once.
+- A reference, a root or a pin is not reported as unknown where its store has a file or an import that could not be read, or an entry whose id is not known.
+
+A validation may therefore leave out the error with which reading ends, when that one follows from another error in the list.
+
+```gesd
+:Schema(:Loadout)
+units: [
+  [name: 'Scout', count: 13],
+  [name: 'Tank' count: 2],
+  [name: 'Drone', count: 0]
+]
+facing: #up
+```
+
+With the schema of [Document checking](Schemas.md#document-checking) this document has four errors: `document.outOfRange` at `13`,
+`document.unexpectedToken` at the second `count`, `document.outOfRange` at `0` and `document.fieldType` at `#up`.
 
 ### Limits
 
@@ -813,13 +893,12 @@ that is not part of the contract, the root, path, line and column of its positio
 field path of a schema error, optionally a second position, which `document check`, `store export` and `build` print on
 a line of its own as `path(line,column): note: The entry is declared here.` unless the message names it, and, for an unknown
 reference among the first 100, the [suggested id](#references). Errors are ordered by file in reading order and by position
-within a file. Reading proceeds in three steps; the others run only when the first found
-no error:
+within a file. Reading proceeds in three steps, each also beside errors of the others, which hide [what follows from them](#errors-that-follow-from-others)
+(*Since: Unreleased*; before, a file reported one reading error, an entry one schema error, and a reading error ended the read behind the first step):
 
-1. Every file is read. A file reports at most its first reading error, with the codes and
-   positions of [documents](#errors); import errors are reported at the import's path.
+1. Every file is read, with the codes and positions of [documents](#errors) and [all its errors](#all-errors); import errors are reported at the import's path.
 2. Ids are checked, per type, and in the same pass references are resolved and every entry
-   is checked against the state schema; an entry reports at most one schema error. The
+   is checked against the state schema. The
    entry check skips an entry whose key the id check rejects: an invalid id, a module of a
    type without modules, or an id that repeats an earlier one. So a repeated id and an
    unknown reference or schema error of another entry are reported together. *Since:
@@ -827,9 +906,8 @@ no error:
 3. The names that entries give to [Lists of other entries](Schemas.md#names-in-another-entry) are compared with the
    checked states of those entries, defaults included, and the entry each [restricted handle](Schemas.md#restricted-handles)
    names is tested by the rule of its projection (`document.invalidEntry`), whatever file or order they come from; entries
-   may name each other in a circle. This step also runs when entries failed in the second one and reports every error of an
-   entry. An entry with an error of the second step is neither checked here nor checked against, and neither is a handle
-   whose entry is missing or whose type has no known store. *Since: 0.7.0.*
+   may name each other in a circle. Nothing is compared with an entry that has an error itself, or with one that is missing or whose type has no known
+   store. *Since: 0.7.0.*
 
 Errors of all types of a read share this order and fail the whole read.
 
@@ -850,6 +928,8 @@ Errors of all types of a read share this order and fail the whole read.
 | `store.invalidPin` | a pinned reference to a type without content hashes or without a known store | the `@` |
 | `store.dependencyCycle` | pinned references form a cycle | the `@` of the reference that closes it, first in reading order |
 
+At most 100 errors of each file are reported, and [one more](#all-errors) for the rest. *Since: Unreleased.*
+
 Each file stays within the document [limits](#limits) on its own, or within those the reader is given, which hold for a state
 document it imports as well. A store has no
 further limits; the host decides which files it passes.
@@ -862,7 +942,8 @@ key form and must lie in the declared range, otherwise `store.invalidId`. The
 constructor builds the state as a write does: a field equal to its default may be
 omitted, a written field the constructor does not take, a computed field included, is
 `document.unknownField`, and a field rule that turns a written value into `nothing` is
-`document.outOfRange` at the field.
+`document.outOfRange` at the field. The constructor judges an entry as a whole, so an entry has at most one such error, and none beside a
+reading error in it.
 
 ### Reading from handles
 

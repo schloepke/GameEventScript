@@ -41,6 +41,17 @@ enum GesSchemaBlocks {
     // as a tag, the value field the positional value, the body field the body's List; labels name the other fields. Keys
     // keep the offsets of their parts: the word at the head, the value at the positional value, the body at its `{`.
     static func record(_ head: String, _ block: GesDocumentNode.Block?, offset: Int, _ schema: GesResolvedDeclaration) throws(Failure) -> GesDocumentNode {
+        var problems: [Failure]?
+        return try record(head, block, offset: offset, schema, &problems)
+    }
+
+    // The first part the schema cannot hold ends it, except with `problems`, which takes them all and the record the others.
+    static func record(_ head: String, _ block: GesDocumentNode.Block?, offset: Int, _ schema: GesResolvedDeclaration, _ problems: inout [Failure]?) throws(Failure) -> GesDocumentNode {
+        func goes(_ failure: Failure) throws(Failure) {
+            if problems == nil { throw failure }
+            problems!.append(failure)
+        }
+
         let fields = schema.fields
         let word = fields[field(fields, .word)!].name
         guard schema.headWords!.contains(head) else { throw Failure(code: GesSchemaRules.unknownName, offset: offset, detail: ":\(schema.name) has no block '\(head)'") }
@@ -52,20 +63,23 @@ enum GesSchemaBlocks {
             let valueField = field(fields, .value).map { fields[$0].name }
             let bodyField = field(fields, .body).map { fields[$0].name }
             if let positional = block.positional {
-                guard let valueField else {
-                    throw Failure(code: invalidBlock, offset: block.positionalOffset, detail: ":\(schema.name) has no field marked 'block value', so a block '\(head)' takes no positional value")
+                if let valueField {
+                    keys.append(valueField)
+                    values.append(positional)
+                    keyOffsets.append(block.positionalOffset)
+                    valueOffsets.append(block.positionalOffset)
+                } else if !positional.isError {
+                    try goes(Failure(code: invalidBlock, offset: block.positionalOffset, detail: ":\(schema.name) has no field marked 'block value', so a block '\(head)' takes no positional value"))
                 }
-                keys.append(valueField)
-                values.append(positional)
-                keyOffsets.append(block.positionalOffset)
-                valueOffsets.append(block.positionalOffset)
             }
             for (index, label) in block.labels.enumerated() {
                 if label == word {
-                    throw Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.labelOffsets[index], detail: "the head word '\(head)' gives '\(label)' already")
+                    try goes(Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.labelOffsets[index], detail: "the head word '\(head)' gives '\(label)' already"))
+                    continue
                 }
                 if block.positional != nil && label == valueField {
-                    throw Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.labelOffsets[index], detail: "the positional value gives '\(label)' already")
+                    try goes(Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.labelOffsets[index], detail: "the positional value gives '\(label)' already"))
+                    continue
                 }
                 keys.append(label)
                 values.append(block.values[index])
@@ -73,16 +87,16 @@ enum GesSchemaBlocks {
                 valueOffsets.append(block.valueOffsets[index])
             }
             if let body = block.body {
-                guard let bodyField else {
-                    throw Failure(code: invalidBlock, offset: block.open, detail: ":\(schema.name) has no field marked 'block body', so a block '\(head)' takes no body")
+                if let bodyField, !block.labels.contains(bodyField) {
+                    keys.append(bodyField)
+                    values.append(body)
+                    keyOffsets.append(block.open)
+                    valueOffsets.append(block.open)
+                } else if let bodyField {
+                    try goes(Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.open, detail: "the label '\(bodyField)' gives the body already"))
+                } else {
+                    try goes(Failure(code: invalidBlock, offset: block.open, detail: ":\(schema.name) has no field marked 'block body', so a block '\(head)' takes no body"))
                 }
-                if block.labels.contains(bodyField) {
-                    throw Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.open, detail: "the label '\(bodyField)' gives the body already")
-                }
-                keys.append(bodyField)
-                values.append(body)
-                keyOffsets.append(block.open)
-                valueOffsets.append(block.open)
             }
         }
         return .map(keys: keys, values: values, keyOffsets: keyOffsets, valueOffsets: valueOffsets, handleKeys: [])

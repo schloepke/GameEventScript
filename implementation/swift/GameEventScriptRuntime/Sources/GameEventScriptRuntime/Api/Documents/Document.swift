@@ -51,6 +51,28 @@ public struct GesDocument: Hashable {
         try self.init(reading: GesDocumentReader.read(text, maximumInputScalars: limits.scalars, maximumItems: limits.items))
     }
 
+    /// Finds every error of GES document text, where `init(parsing:)` ends at the first one (specs/Documents.md#all-errors).
+    /// - Parameter text: The document text.
+    /// - Returns: The findings, none exactly when `init(parsing:)` reads the text.
+    public static func validate(_ text: String) -> GesDocumentValidation { validate(text, limits: .default) }
+
+    /// Finds every error of GES document text like `validate(_:)`, with limits of its own.
+    /// - Parameters:
+    ///   - text: The document text.
+    ///   - limits: The limits of the text read.
+    /// - Returns: The findings.
+    @_spi(Tool)
+    public static func validate(_ text: String, limits: GesDocumentLimits) -> GesDocumentValidation {
+        let syntax = GesDocumentReader.readAll(text, maximumInputScalars: limits.scalars, maximumItems: limits.items)
+        var errors = GesDocumentValidation.Collecting(syntax.bytes)
+        errors.add(syntax.diagnostics)
+        if let root = syntax.root {
+            var unknown: Set<Int> = []
+            errors.add(GesDocumentReading.errors(syntax, root, unknown: &unknown))
+        }
+        return errors.result()
+    }
+
     private init(reading syntax: GesDocumentSyntax) throws { (value, schema) = try GesDocumentReading.read(syntax) }
 
     /// Reads GES document text and prints it in the recommended layout, keeping the entry order of the text in every Map.

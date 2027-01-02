@@ -100,13 +100,14 @@ internal sealed class ToolDocumentSchemas
             _ => false
         };
 
-    // Checks a document with a schema header against that schema and reports the first error, a reading error included; a
+    // Checks a document with a schema header against that schema and reports every error, reading errors included; a
     // document without a header has nothing to check against.
     internal bool Check(string path, string text, (GesDocumentSchemaSyntax Kind, string Name) header, GesDocumentLimits limits)
         => Run(path, header, set =>
         {
-            set.CheckDocument(text, set == _set || _fileSets.ContainsValue(set) ? _parameters : null, limits);
-            return "";
+            var validation = set.ValidateDocument(text, set == _set || _fileSets.ContainsValue(set) ? _parameters : null, limits);
+            ToolDocuments.Report(path, validation.Diagnostics);
+            return validation.HasErrors ? null : "";
         }) is not null;
 
     // Prints a document with a schema header in the recommended layout, its bare names written bare again, or reports the
@@ -115,7 +116,7 @@ internal sealed class ToolDocumentSchemas
         => Run(path, header, set => set.FormatDocument(text, format, GesDocumentLimits.Stores));
 
     // Runs an action on the set the header names and reports its schema error; null when it fails.
-    private string? Run(string path, (GesDocumentSchemaSyntax Kind, string Name) header, Func<GesSchemaSet, string> action)
+    private string? Run(string path, (GesDocumentSchemaSyntax Kind, string Name) header, Func<GesSchemaSet, string?> action)
     {
         try
         {
@@ -137,11 +138,7 @@ internal sealed class ToolDocumentSchemas
         }
         catch (GesSchemaException exception)
         {
-            foreach (var error in exception.Diagnostics)
-            {
-                var place = error.SourceLocation is { Line: { } line, Column: { } column } location ? $"{(location.SourceName.Length == 0 ? path : location.SourceName)}({line},{column})" : path;
-                Console.Error.WriteLine($"{place}: error {error.Code}: {error.Message}");
-            }
+            ToolDocuments.Report(path, exception.Diagnostics);
             return null;
         }
     }

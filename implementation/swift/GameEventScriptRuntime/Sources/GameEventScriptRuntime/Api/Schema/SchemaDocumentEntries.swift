@@ -8,7 +8,7 @@
 // check of a document only collects where they stand, without choosing an alternative by them; reading a store compares them once
 // every entry is checked, because entries may name each other in a circle.
 extension GesSchemaDocumentCheck {
-    typealias Written = (keys: [String], values: [GesDocumentNode], offsets: [Int])
+    typealias Written = (keys: [String], values: [GesDocumentNode], offsets: [Int], start: Int)
 
     // The entry a handle names, or nil for one that is missing, failed its own check or has no known store, which is not compared.
     typealias EntryLookup = (_ handle: String) -> GesSchemaNamedEntry?
@@ -101,7 +101,7 @@ extension GesSchemaDocumentCheck {
     // `@X in :P`: the entry the handle names passes the rule of the filtered projection P.
     private func entryWithin(_ clause: EntryClause, _ entry: EntryLookup) -> [(Failure, GesSourceLocation?)] {
         let projection = clause.type.within!
-        guard applies(clause.type, clause.frame), let named = entry(clause.text!), !named.isWithin(projection) else { return [] }
+        guard !isWhenOpen(clause.type, clause.frame), applies(clause.type, clause.frame), let named = entry(clause.text!), !named.isWithin(projection) else { return [] }
         return [(fail(Self.invalidEntry, clause.start, path: clause.path, detail: "\(named.handle) is no :\(projection.name)"), named.origin)]
     }
 
@@ -113,7 +113,7 @@ extension GesSchemaDocumentCheck {
 
     // `name in h.l`: a key of the List l in the entry h names; one left out under `or first` is the first, which must exist.
     private func nameInEntry(_ clause: EntryClause, _ entry: EntryLookup) -> [(Failure, GesSourceLocation?)] {
-        if !applies(clause.type, clause.frame) { return [] }
+        if isWhenOpen(clause.type, clause.frame) || !applies(clause.type, clause.frame) { return [] }
         let (handle, isHeld, type) = handleOf(clause.type.anchorName, clause.frame)
         if !isHeld {
             guard let text = clause.text else { return [] }
@@ -127,7 +127,8 @@ extension GesSchemaDocumentCheck {
     // `covering h.l by ...`: each element names a key of the List l in the entry h names, each key once, and each that is not
     // left to the entry by `unless b` is named.
     private func coveringEntry(_ clause: EntryClause, _ entry: EntryLookup) -> [(Failure, GesSourceLocation?)] {
-        let given = keys(clause)
+        if isWhenOpen(clause.type, clause.frame) { return [] }
+        let (given, hides) = keys(clause)
         let applies = applies(clause.type, clause.frame)
         let (handle, isHeld, type) = handleOf(clause.type.anchorName, clause.frame)
         if !applies || !isHeld {
@@ -155,6 +156,7 @@ extension GesSchemaDocumentCheck {
                 errors.append((undeclared(clause.type, names, text, key.start, key.path), names.origin))
             }
         }
+        if hides { return errors }
         for (name, optional) in names.keys where !optional && seen.insert(names.index(of: name)!).inserted {
             let detail = "\(names.handle) needs '\(names.shown(name))' of '\(clause.type.entryList!.list)'"
             errors.append((fail(Self.missingArgument, handle.start, path: clause.path, detail: detail), names.origin))
@@ -185,6 +187,7 @@ extension GesSchemaDocumentCheck {
         while let frame = next {
             next = frame.outer
             guard let field = frame.schema.declared.first(where: { $0.name == name }) else { continue }
+            if isOpen(frame.written, frame.schema, name) { return (nil, true, nil) }
             guard let (value, start) = held(frame.written, frame.schema, name).value else { return (nil, false, nil) }
             guard case .handle(let text, _, _) = value else { return (nil, true, nil) }
             return ((text, start), true, field.alternatives.first { $0.kind == .handle }!.handle)
@@ -220,29 +223,50 @@ extension GesSchemaDocumentCheck {
         return standing.name
     }
 
-    // What each element of a covering List names.
-    private func keys(_ clause: EntryClause) -> [EntryKey] {
-        guard let (items, offsets) = clause.list else { return [] }
+    // What each element of a covering List names. `hides` is for a List in which an error may hide a name.
+    private func keys(_ clause: EntryClause) -> (keys: [EntryKey], hides: Bool) {
+        guard let (items, offsets) = clause.list else { return ([], false) }
         let element = clause.type.element!
         let by = clause.type.entryList!
         let path = clause.path + "[]"
-        return items.indices.map { index in
+        var hides = isBroken(clause.start)
+        var found: [EntryKey] = []
+        for index in items.indices {
             let start = offsets[index]
             let none = EntryKey(text: nil, start: start, path: path)
             guard let schema = entrySchema(items[index], start, element, clause.place.findElement(index)),
-                case .map(let keys, let values, _, let valueOffsets, _)? = GesSchemaDocument.entries(entryRecord(items[index], start, schema))
-            else { return none }
-            let fields: Written = (keys, values, valueOffsets)
+                case let record = entryRecord(items[index], start, schema),
+                case .map(let keys, let values, _, let valueOffsets, _)? = GesSchemaDocument.entries(record)
+            else {
+                if findings == nil { found.append(none) } else { hides = true }
+                continue
+            }
+            let fields: Written = (keys, values, valueOffsets, GesSchemaDocument.entriesStart(record, start))
+            if isOpen(fields, schema, by.by) {
+                hides = true
+                continue
+            }
             var name = by.by
             if !by.byTags.isEmpty {
-                guard let tag = text(of: held(fields, schema, by.by)), let pair = by.byTags.first(where: { $0.tag == tag }) else { return none }
+                guard let tag = text(of: held(fields, schema, by.by)), let pair = by.byTags.first(where: { $0.tag == tag }) else {
+                    found.append(none)
+                    continue
+                }
                 name = pair.field
+                if isOpen(fields, schema, name) {
+                    hides = true
+                    continue
+                }
             }
             let held = held(fields, schema, name)
-            guard let text = text(of: held) else { return none }
+            guard let text = text(of: held) else {
+                found.append(none)
+                continue
+            }
             var tag = held.standing?.kind == .tag
             if case .tag? = held.value?.node { tag = true }
-            return EntryKey(text: text, start: held.value?.start ?? start, path: Self.join(path, name), tag: tag)
+            found.append(EntryKey(text: text, start: held.value?.start ?? start, path: Self.join(path, name), tag: tag))
         }
+        return (found, hides)
     }
 }

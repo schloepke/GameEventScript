@@ -41,6 +41,9 @@
     case name(form: GesDocumentNameForm, name: String, labels: [String], pending: GesDocumentDiagnostic, offset: Int)
     /// A block `head positional, label: value { body }` read against a schema (specs/Documents.md#blocks).
     case block(Block)
+    /// A part that could not be read, with the UTF-8 offset where it starts, in a document whose errors are all reported
+    /// (specs/Documents.md#all-errors).
+    case error(Int)
 
     /// A block of a document read against a schema: a neutral spelling of a record that only a schema check gives a value
     /// (specs/Documents.md#blocks).
@@ -101,6 +104,44 @@
             if let name = firstName(node) { return name }
         }
         return nil
+    }
+
+    /// Whether the value could not be read.
+    @_spi(Syntax) public var isError: Bool {
+        if case .error = self { return true }
+        return false
+    }
+
+    /// Whether a part of the value at `offset` could not be read; `broken` holds where the containers begin that lack a part.
+    @_spi(Syntax) public func holdsErrors(_ broken: Set<Int>, at offset: Int) -> Bool {
+        switch self {
+        case .error: return true
+        case .list(let items, let offsets): return broken.contains(offset) || Self.holdErrors(items, broken, offsets)
+        case .map(_, let values, _, let offsets, _): return broken.contains(offset) || Self.holdErrors(values, broken, offsets)
+        case .form(_, _, let arguments, _, let offsets): return broken.contains(offset) || Self.holdErrors(arguments, broken, offsets)
+        case .message: return broken.contains(offset)
+        case .block(let block):
+            return broken.contains(offset) || block.positional?.holdsErrors(broken, at: block.positionalOffset) == true || Self.holdErrors(block.values, broken, block.valueOffsets)
+                || block.body?.holdsErrors(broken, at: block.open) == true
+        default: return false
+        }
+    }
+
+    private static func holdErrors(_ nodes: [GesDocumentNode], _ broken: Set<Int>, _ offsets: [Int]) -> Bool {
+        zip(nodes, offsets).contains { $0.holdsErrors(broken, at: $1) }
+    }
+
+    /// A Map without some of its entries, in order.
+    @_spi(Syntax) public func without(_ entries: Set<Int>) -> GesDocumentNode {
+        guard case .map(var keys, var values, var keyOffsets, var valueOffsets, var handleKeys) = self else { return self }
+        for index in keys.indices.reversed() where entries.contains(index) {
+            keys.remove(at: index)
+            values.remove(at: index)
+            keyOffsets.remove(at: index)
+            valueOffsets.remove(at: index)
+            if index < handleKeys.count { handleKeys.remove(at: index) }
+        }
+        return .map(keys: keys, values: values, keyOffsets: keyOffsets, valueOffsets: valueOffsets, handleKeys: handleKeys)
     }
 }
 
@@ -195,6 +236,13 @@
     @_spi(Syntax) public let hasNames: Bool
     /// The UTF-8 offsets of the head words of the blocks read before any error, in text order.
     @_spi(Syntax) public let blockHeads: [Int]
+    /// Every reading error where all were asked for, which leaves a root with error nodes unless a limit or the header ended
+    /// reading; else empty.
+    @_spi(Syntax) public internal(set) var diagnostics: [GesDocumentDiagnostic] = []
+    /// Where the containers begin in which an entry failed to read, so that they may lack what the text holds.
+    @_spi(Syntax) public internal(set) var broken: Set<Int> = []
+    /// Whether the schema header could be read, or none stands there.
+    @_spi(Syntax) public internal(set) var hasReadableHeader = true
     // The locations of the text's offsets where many nodes of one text are read on their own.
     private let lines: GesDocumentLines?
 
@@ -255,6 +303,41 @@
         var place = number > 0 ? places[number - 1] : Self.start(bytes)
         Self.walk(bytes, to: offset, &place)
         return (place.line, place.column)
+    }
+
+    /// The end of the token at an offset: a name with the `:`, `@` or `#` before it, a number, a quoted text on its line or one
+    /// symbol; the offset itself at a space or the end of a line or of the text.
+    @_spi(Syntax) public static func tokenEnd(_ bytes: [UInt8], _ offset: Int) -> Int {
+        guard offset < bytes.count else { return offset }
+        let first = bytes[offset]
+        if first == 32 || first == 9 || first == 10 || first == 13 { return offset }
+        var end = offset
+        if first == 39 || first == 34 {
+            end += 1
+            while end < bytes.count && bytes[end] != 10 && bytes[end] != 13 {
+                end += 1
+                if bytes[end - 1] != first { continue }
+                if end < bytes.count && bytes[end] == first { end += 1 } else { break }
+            }
+            return end
+        }
+        if first == 64, let handle = GesHandleLiteral.read(bytes, offset) { return handle.end }
+        let isMarked = first == 58 || first == 64 || first == 35
+        if isMarked { end += 1 }
+        while end < bytes.count {
+            let byte = bytes[end]
+            if GesNames.alnum(byte) || byte == 95 || byte == 46 || byte == 37 || byte == 43 || byte == 45 {
+                end += 1
+            } else if byte == 0xC2 && end + 1 < bytes.count && bytes[end + 1] == 0xB0 {
+                end += 2
+            } else {
+                break
+            }
+        }
+        if end > offset + 1 || end > offset && !isMarked { return end }
+        end = offset + 1
+        while end < bytes.count && bytes[end] & 0xC0 == 0x80 { end += 1 }
+        return end
     }
 
     // The first place that counts: after a leading byte order mark.
@@ -355,4 +438,10 @@ extension GesStoreItem {
     @_spi(Syntax) public let diagnostic: GesDocumentDiagnostic?
     /// The UTF-8 offsets of the head words of the blocks read before any error, in text order.
     @_spi(Syntax) public var blockHeads: [Int] = []
+    /// Every reading error where all were asked for, which leaves the items that could be read; else empty.
+    @_spi(Syntax) public internal(set) var diagnostics: [GesDocumentDiagnostic] = []
+    /// Where the containers begin in which an entry failed to read.
+    @_spi(Syntax) public internal(set) var broken: Set<Int> = []
+    /// False where an error hides which types the file names.
+    @_spi(Syntax) public internal(set) var hasReadableHeader = true
 }

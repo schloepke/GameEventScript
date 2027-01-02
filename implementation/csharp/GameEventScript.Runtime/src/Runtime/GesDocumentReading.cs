@@ -57,6 +57,15 @@ internal static class GesDocumentReading
     /// <exception cref="GesDocumentException">A literal is invalid or exceeds a parsing limit.</exception>
     internal static void Validate(GesDocumentLines lines, GesDocumentNode root) => new Building(lines).Validate(root);
 
+    /// <summary>Finds everything that building the value of the entries would report, in reading order. A form with an error, or with a part that
+    /// could not be read, is added to `unknown`; only a Record or failure stays one that a check can look into.</summary>
+    internal static List<GesDocumentDiagnostic> Errors(GesDocumentLines lines, GesDocumentNode root, HashSet<GesDocumentNode> unknown)
+    {
+        var errors = new List<GesDocumentDiagnostic>();
+        new Building(lines, unknown, errors).Collect(root);
+        return errors;
+    }
+
     private static GesDocumentException Error(GesDocumentLines lines, string code, int offset, string? limitName = null, int? limit = null)
     {
         var (line, column) = lines.Location(offset);
@@ -124,6 +133,47 @@ internal static class GesDocumentReading
     {
         private static readonly int MaxRangeItems = new GesRuntimeLimits().MaxRangeItems;
 
+        // What `Collect` found, null where the first error is thrown, and the values of the forms inside the one it constructs.
+        private readonly List<GesDocumentDiagnostic>? _errors;
+        private readonly HashSet<GesDocumentNode>? _unknown;
+        private readonly Dictionary<GesDocumentNode, GesValue>? _forms;
+
+        internal Building(GesDocumentLines lines, HashSet<GesDocumentNode> unknown, List<GesDocumentDiagnostic> errors)
+            : this(lines)
+        {
+            _unknown = unknown;
+            _errors = errors;
+            _forms = [];
+        }
+
+        // Constructs each form of a value whose arguments hold, and returns whether the whole value does. A limit ends it.
+        internal bool Collect(GesDocumentNode node)
+        {
+            // A reference is left where an unreadable header hides what the document is.
+            var holds = node.Kind is not (GesDocumentNodeKind.Error or GesDocumentNodeKind.Reference);
+            if (node.Positional is { } positional) holds &= Collect(positional);
+            foreach (var child in node.Children) holds &= Collect(child);
+            if (node.Body is { } body) holds &= Collect(body);
+            if (node.Kind is not (GesDocumentNodeKind.Form or GesDocumentNodeKind.Message) || _errors!.Count > 0 && _errors[_errors.Count - 1].LimitName is not null) return holds;
+            if (holds)
+            {
+                var found = _errors.Count;
+                var value = Value(node);
+                if (_errors.Count == found)
+                {
+                    _forms![node] = value;
+                    return true;
+                }
+            }
+            else if (node.Kind == GesDocumentNodeKind.Form && node.Name is "record" or "failure")
+            {
+                return false;
+            }
+
+            _unknown!.Add(node);
+            return false;
+        }
+
         private long _rangeItems;
 
         internal GesValue Value(GesDocumentNode node)
@@ -158,7 +208,7 @@ internal static class GesDocumentReading
                     return map;
                 }
                 case GesDocumentNodeKind.Handle: return GesValue.GesHandle(GameEventScript.Api.GesHandle.Parse(node.Name));
-                case GesDocumentNodeKind.Form: return Form(node);
+                case GesDocumentNodeKind.Form: return _forms?.TryGetValue(node, out var constructed) == true ? constructed : Form(node);
                 case GesDocumentNodeKind.Message:
                 {
                     var arguments = new GesMessageArgument[node.Children.Length];
@@ -222,14 +272,22 @@ internal static class GesDocumentReading
             {
                 // A document materializes at most MaxRangeItems Range items into Lists in total, not only per Range.
                 var count = arguments[0].CollectionCount;
-                if (count > MaxRangeItems - _rangeItems) throw Error(lines!, Code.LimitExceeded, node.Offset, nameof(GesRuntimeLimits.MaxRangeItems), MaxRangeItems);
+                if (count > MaxRangeItems - _rangeItems) return Fails(node, Code.LimitExceeded, nameof(GesRuntimeLimits.MaxRangeItems), MaxRangeItems);
                 _rangeItems += count;
             }
 
             var value = GesDataConstruction.Create(node.Name, node.Labels, arguments, null, null);
             // Only `:Nothing(...)` and `:Failure(...)` construct a nothing on purpose.
-            if (value.Kind == GesBytecodeTypeKind.Nothing && node.Name != "nothing" && !(node.Name == "failure" && value.IsFailure)) throw Error(lines!, Code.InvalidLiteral, node.Offset);
+            if (value.Kind == GesBytecodeTypeKind.Nothing && node.Name != "nothing" && !(node.Name == "failure" && value.IsFailure)) return Fails(node, Code.InvalidLiteral);
             return value;
+        }
+
+        // The error of a form that constructs nothing, at its name: thrown, or noted where all are asked for.
+        private GesValue Fails(GesDocumentNode node, string code, string? limitName = null, int limit = 0)
+        {
+            if (_errors is null) throw Error(lines!, code, node.Offset, limitName, limitName is null ? null : limit);
+            _errors.Add(new GesDocumentDiagnostic(code, node.Offset, GesDocumentLines.TokenEnd(lines!.Text, node.Offset), limitName, limit));
+            return GesValue.GesNothing();
         }
 
         private static GesValue List(GesValue[] items)

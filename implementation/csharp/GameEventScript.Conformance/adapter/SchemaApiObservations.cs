@@ -515,7 +515,8 @@ internal static class SchemaApiObservations
         }
         catch (GesSchemaException exception)
         {
-            return new { error = new { code = exception.Code, line = exception.Line, column = exception.Column } };
+            var validation = root is null ? set.ValidateDocument(document, parameters) : set.Schema(root).ValidateDocument(document, parameters);
+            return new { error = new { code = exception.Code, line = exception.Line, column = exception.Column }, errors = DocumentApiObservations.Errors(validation) };
         }
     }
 

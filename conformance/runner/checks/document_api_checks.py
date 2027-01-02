@@ -1,6 +1,8 @@
 # Copyright 2026 Stephan Schlöpke
 # SPDX-License-Identifier: Apache-2.0
 """GES document reading and printing: documents read from text or built from a value, then printed and read back."""
+import re
+
 from core.corpus import InvalidDocument, closed
 from checks.runtime_checks import value
 from checks.value_api_checks import input_value, literal_text
@@ -36,6 +38,30 @@ def error(raw):
     return dict(raw)
 
 
+def validation(raw, observed=False):
+    """Every error of a document in order, each with its range; an expectation may name the phase, an observation always does."""
+    if not isinstance(raw, list) or not raw:
+        raise InvalidDocument('The errors of a document are a list of at least one')
+    for entry in raw:
+        closed(entry, {'phase', 'code', 'line', 'column', 'endLine', 'endColumn'}, 'document error')
+        if not isinstance(entry.get('code'), str) or not re.fullmatch(r'(?:document|schema)\.[a-z][A-Za-z]*', entry['code']) or observed and 'phase' not in entry or entry.get('phase') not in (None, 'document', 'schema'):
+            raise InvalidDocument('Invalid document error')
+        place = [entry.get(key) for key in ('line', 'column', 'endLine', 'endColumn')]
+        if place != [None] * 4 and (any(type(item) is not int or item < 1 for item in place) or place[2:] < place[:2]):
+            raise InvalidDocument('Invalid place of a document error')
+    return raw
+
+
+def same_errors(wanted, seen):
+    return len(wanted) == len(seen) and all({'phase': got['phase'], **want} == got for want, got in zip(wanted, seen))
+
+
+def only(error, seen, prefix=''):
+    """Whether the thrown error is the only one of the document: a document expectation without a list has no other.
+    One without a place is about a parameter or the schema, where the thrown one may have a place."""
+    return len(seen) == 1 and seen[0]['code'] == prefix + error['code'] and ('line' not in seen[0] or (seen[0]['line'], seen[0]['column']) == (error['line'], error['column']))
+
+
 def print_format(raw):
     if raw is True:
         return {}
@@ -63,11 +89,14 @@ def prepare(case):
         raise InvalidDocument('A document built from a value is checked by printing it')
     closed(case.expected, {'gesBlock', 'document'}, 'document expectation')
     expected = case.expected.get('document')
-    closed(expected, {'value', 'schema', 'error', 'rejected'}, 'document result')
-    if 'error' in expected:
-        if expected.keys() != {'error'} or 'value' in raw or request['print'] is not None:
+    closed(expected, {'value', 'schema', 'error', 'errors', 'rejected'}, 'document result')
+    if 'error' in expected or 'errors' in expected:
+        if not expected.keys() <= {'error', 'errors'} or 'value' in raw or request['print'] is not None:
             raise InvalidDocument('A document error stands alone and is read from text without printing')
-        error(expected['error'])
+        if 'error' in expected:
+            error(expected['error'])
+        if 'errors' in expected:
+            validation(expected['errors'])
     elif 'rejected' in expected:
         if expected != {'rejected': True} or 'text' in raw:
             raise InvalidDocument('Only a document built from a value can be rejected')
@@ -80,11 +109,11 @@ def prepare(case):
 
 
 def observed_document(raw, label):
-    closed(raw, {'value', 'schema', 'error'}, label)
+    closed(raw, {'value', 'schema', 'error', 'errors'}, label)
     if 'error' in raw:
-        if raw.keys() != {'error'}:
+        if raw.keys() != {'error', 'errors'}:
             raise InvalidDocument('Invalid ' + label)
-        return {'error': error(raw['error'])}
+        return {'error': error(raw['error']), 'errors': validation(raw['errors'], observed=True)}
     if raw.keys() != {'value', 'schema'}:
         raise InvalidDocument('Invalid ' + label)
     return {'value': input_value(raw['value']), 'schema': schema(raw['schema'])}
@@ -121,8 +150,11 @@ def compare(case, observed):
             return 'failed', [{'path': '/document/reread', 'expected': 'printed text reads back', 'actual': reread, 'printed': actual['printed']}]
         results.append(('/document/reread', reread))
     for path, result in results:
-        if 'error' in expected or 'error' in result:
-            if result != {'error': expected.get('error')}:
+        if 'error' in expected or 'errors' in expected or 'error' in result:
+            wanted = expected.get('errors')
+            first = expected.get('error') or wanted and {**{key: wanted[0].get(key) for key in ('line', 'column')}, 'code': wanted[0]['code'].removeprefix('document.')}
+            if 'error' not in result or not first or any(result['error'].get(key) != item for key, item in first.items()) or 'error' in expected and result['error'] != first \
+                    or not (same_errors(wanted, result['errors']) if wanted else only(result['error'], result['errors'], 'document.')):
                 differences.append({'path': path, 'expected': expected, 'actual': result})
             continue
         if 'rejected' in expected:

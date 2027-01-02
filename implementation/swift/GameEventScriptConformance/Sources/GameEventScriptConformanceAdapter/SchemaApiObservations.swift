@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
-@_spi(Network) import GameEventScriptRuntime
+@_spi(Network) @_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 // Reads schema sources and binds them, then encodes, decodes and checks documents as a case requests.
@@ -555,7 +555,8 @@ enum SchemaApiObservations {
             }
             return ["ok": true]
         } catch let error as GesSchemaError {
-            return ["error": ["code": error.code, "line": error.line, "column": error.column]]
+            let validation = root.flatMap { try? set.schema($0).validateDocument(document, parameters: parameters) } ?? set.validateDocument(document, parameters: parameters)
+            return ["error": ["code": error.code, "line": error.line, "column": error.column], "errors": DocumentApiObservations.errors(validation)]
         } catch {
             return ["error": ["code": "\(error)", "line": 0, "column": 0]]
         }

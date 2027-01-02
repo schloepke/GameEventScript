@@ -959,7 +959,7 @@ schemaApi: {"sources": ["handle @View of :View with id :Text max 16\nschema :Vie
 
 ```yaml
 gesBlock: expect
-schema: {"store": {"errors": [{"code": "document.unknownField", "location": {"root": "content", "path": "views.gesd", "line": 7, "column": 75}, "fieldPath": "extra"}, {"code": "document.unknownName", "location": {"root": "content", "path": "views.gesd", "line": 9, "column": 45}, "fieldPath": "body.children[].slot", "other": {"root": "content", "path": "views.gesd", "line": 2, "column": 1}}]}}
+schema: {"store": {"errors": [{"code": "document.missingArgument", "location": {"root": "content", "path": "views.gesd", "line": 7, "column": 50}, "fieldPath": "body.children", "other": {"root": "content", "path": "views.gesd", "line": 2, "column": 1}}, {"code": "document.unknownName", "location": {"root": "content", "path": "views.gesd", "line": 7, "column": 69}, "fieldPath": "body.children[].slot", "other": {"root": "content", "path": "views.gesd", "line": 2, "column": 1}}, {"code": "document.unknownField", "location": {"root": "content", "path": "views.gesd", "line": 7, "column": 75}, "fieldPath": "extra"}, {"code": "document.unknownName", "location": {"root": "content", "path": "views.gesd", "line": 9, "column": 45}, "fieldPath": "body.children[].slot", "other": {"root": "content", "path": "views.gesd", "line": 2, "column": 1}}]}}
 ```
 
 ---
@@ -1008,7 +1008,7 @@ schema: {"store": {"errors": [{"code": "store.unknownReference", "location": {"r
 
 ## Test: a file that does not read
 
-A reading error stops the later steps.
+A reading error stands beside the errors of the later steps in other entries.
 
 ### Case description
 
@@ -1022,7 +1022,7 @@ schemaApi: {"sources": ["handle @View of :View with id :Text max 16\nschema :Vie
 
 ```yaml
 gesBlock: expect
-schema: {"store": {"errors": [{"code": "document.invalidLiteral", "location": {"root": "more", "path": "more.gesd", "line": 2, "column": 11}}]}}
+schema: {"store": {"errors": [{"code": "document.missingArgument", "location": {"root": "content", "path": "views.gesd", "line": 7, "column": 22}, "fieldPath": "body.children", "other": {"root": "content", "path": "views.gesd", "line": 2, "column": 1}}, {"code": "document.unclosedBracket", "location": {"root": "more", "path": "more.gesd", "line": 2, "column": 4}}, {"code": "document.invalidLiteral", "location": {"root": "more", "path": "more.gesd", "line": 2, "column": 11}}]}}
 ```
 
 ---

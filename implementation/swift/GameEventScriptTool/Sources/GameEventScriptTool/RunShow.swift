@@ -1,7 +1,7 @@
 // Copyright 2026 Stephan Schlöpke
 // SPDX-License-Identifier: Apache-2.0
 
-import GameEventScriptRuntime
+@_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 extension Tool {
@@ -33,10 +33,19 @@ extension Tool {
         }
         // A document read without error can still fail to construct an explicit form, or break the built-in schema that its
         // header names (specs/Build.md#built-in-schemas). A store file is no document that could be read alone.
-        if language == .gesd && marks.isEmpty && ToolStores.storeTypes(text) == nil {
-            let checked = try ToolDocuments.checkBuiltin(text, .stores)
-            if let failure = try checked ?? ToolDocuments.read(text, .stores).1 {
-                marks.append(Mark(line: failure.line, column: failure.column, length: Self.formLength(lines, failure.line, failure.column), code: failure.code, message: failure.message))
+        if language == .gesd && ToolStores.storeTypes(text) == nil {
+            let header = ToolDocumentSchemas.header(text)
+            var set: GesSchemaSet?
+            if case .type(let name) = header { set = try ToolBuiltinSchemas.find(name)?.set }
+            // Without its schema nobody knows the bare names of a document that names one, so they count only without another error.
+            if set != nil || header == nil || marks.isEmpty {
+                let validation = set?.validateDocument(text, parameters: nil, limits: .stores) ?? GesDocument.validate(text, limits: .stores)
+                marks = validation.diagnostics.map { error in
+                    let place = error.sourceLocation
+                    let (line, column) = (place?.line ?? 1, place?.column ?? 1)
+                    let length = place?.endLine == line ? max(1, place!.endColumn! - column) : 1
+                    return Mark(line: line, column: column, length: length, code: error.code, message: error.message)
+                }
             }
         }
 
@@ -120,15 +129,5 @@ extension Tool {
             index += 1
         }
         return count
-    }
-
-    // A construction error points at the `:` of its form; the mark covers `:Name`.
-    private static func formLength(_ lines: [String], _ line: Int, _ column: Int) -> Int {
-        guard line <= lines.count else { return 1 }
-        let scalars = Array(lines[line - 1].unicodeScalars.dropFirst(column - 1))
-        guard scalars.first == ":" else { return 1 }
-        var end = 1
-        while end < scalars.count && (("a"..."z").contains(scalars[end]) || ("A"..."Z").contains(scalars[end]) || ("0"..."9").contains(scalars[end]) || scalars[end] == "_") { end += 1 }
-        return end
     }
 }

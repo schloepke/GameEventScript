@@ -769,9 +769,9 @@ dotnet ges document --help
 ```
 
 `document check` reads each [GES document](../../../specs/Documents.md) with the
-strict document rules and reports the first error of each invalid file as
+strict document rules and reports every error of each invalid file as
 `path(line,column): error document.code: message` on stderr, continuing with the
-next file. It prints a short success report on stdout unless `-q` is given and
+next file ([All errors](../../../specs/Documents.md#all-errors), at most 100 of a file and a line for the rest; *Since: Unreleased*, before, the first). It prints a short success report on stdout unless `-q` is given and
 returns `1` if any document is invalid. `document format` prints one document in
 the recommended layout; comments and layout are not kept, Map entries keep the order of the text, and the output reads
 back to an equal document. `--color` highlights terminal output unless `NO_COLOR`

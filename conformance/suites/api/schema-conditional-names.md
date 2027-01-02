@@ -651,7 +651,11 @@ schemaApi: {"sources": ["schema :View as {\n  slots: :List(:Slot) max 8\n  item:
 
 ```yaml
 gesBlock: expect
-schema: {"document": {"error": {"code": "document.unknownName", "line": 3, "column": 23}}}
+schema:
+  document:
+    errors:
+      - {"code": "document.unknownName", "line": 3, "column": 23, "endLine": 3, "endColumn": 25}
+      - {"code": "document.unknownName", "line": 3, "column": 51, "endLine": 3, "endColumn": 53}
 ```
 
 ---
@@ -672,7 +676,12 @@ schemaApi: {"sources": ["schema :View as {\n  slots: :List(:Slot) max 8\n  item:
 
 ```yaml
 gesBlock: expect
-schema: {"document": {"error": {"code": "document.fieldType", "line": 3, "column": 20}}}
+schema:
+  document:
+    error: {"code": "document.fieldType", "line": 3, "column": 20}
+    errors:
+      - {"code": "document.unknownName", "line": 3, "column": 15, "endLine": 3, "endColumn": 17}
+      - {"code": "document.fieldType", "line": 3, "column": 20, "endLine": 3, "endColumn": 21}
 ```
 
 ---

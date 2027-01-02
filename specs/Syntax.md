@@ -248,10 +248,11 @@ threads share a set.
 
 The Syntax module also reads [GES documents](Documents.md). Its reader
 recognizes the schema header, entries, separators, comments and every data
-literal, reports the first reading error with its code and position, and
+literal, reports the first reading error with its code and position, or [all of them](Documents.md#all-errors) (*Since: Unreleased*), and
 builds a value tree of scalars, containers and explicit forms. Runtime builds
 the document value from that tree and constructs the explicit forms, which
-reports construction errors and the Range materialization total. The
+reports construction errors and the Range materialization total. Where all errors are asked for, a part that cannot be read is an error node, and the
+tree tells which containers could not be read whole. The
 recognition of number text and the parameters of the explicit forms live in
 Syntax and are shared with Runtime's `parse`. One number reader splits every
 number text of GES once, in source, documents, `parse`, casts and
@@ -263,7 +264,7 @@ binary64 value or, for schemas, to an exact decimal.
 The reader also reads [store files](Documents.md#store-files) into their header
 type, imports, module blocks and entries, and reads state documents in a mode that
 accepts [references](Documents.md#references) and pinned handles as reference nodes.
-Each file reports at most its first reading error. Runtime's store reading resolves
+Runtime's store reading resolves
 the imports through the host's files, the ids and references and the schema check, and
 builds the values; no step that needs other files lives in Syntax.
 

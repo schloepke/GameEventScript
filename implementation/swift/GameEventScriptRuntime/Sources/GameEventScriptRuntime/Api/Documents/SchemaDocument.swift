@@ -169,4 +169,10 @@ public struct GesSchemaDocument {
         if case .map = arguments[fields] { return arguments[fields] }
         return nil
     }
+
+    // Where the entries begin that `entries` gives for a node at `start`.
+    static func entriesStart(_ node: GesDocumentNode, _ start: Int) -> Int {
+        guard case .form("record", let labels, _, _, let offsets) = node, !offsets.isEmpty, let fields = GesLiteralForms.positions("record", labels)?.firstIndex(of: 1) else { return start }
+        return offsets[fields]
+    }
 }

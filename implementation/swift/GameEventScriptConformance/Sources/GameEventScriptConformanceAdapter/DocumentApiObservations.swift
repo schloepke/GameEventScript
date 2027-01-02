@@ -41,7 +41,21 @@ enum DocumentApiObservations {
                 observed["limitName"] = name
                 observed["limit"] = limit
             }
-            return (nil, ["error": observed])
+            return (nil, ["error": observed, "errors": errors(GesDocument.validate(text))])
+        }
+    }
+
+    // Every error of a document with its phase and range; one of the document as a whole has no range.
+    static func errors(_ validation: GesDocumentValidation) -> [[String: Any]] {
+        validation.diagnostics.map { error in
+            var observed: [String: Any] = ["phase": "\(error.phase)", "code": error.code]
+            if let place = error.sourceLocation {
+                observed["line"] = place.line
+                observed["column"] = place.column
+                observed["endLine"] = place.endLine
+                observed["endColumn"] = place.endColumn
+            }
+            return observed
         }
     }
 

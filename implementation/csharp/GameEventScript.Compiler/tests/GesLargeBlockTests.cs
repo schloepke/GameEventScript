@@ -139,13 +139,13 @@ public sealed class GesLargeBlockTests
         for (var distance = 1; distance < 5; distance++) Assert.IsGreaterThan(20, suggested[distance], string.Join(",", suggested));
     }
 
-    // Only the first 100 unknown references of one read search for a suggestion; the later ones keep code, position and message.
+    // A file reports its first 100 errors, each with its suggestion, and counts the later ones at the first of them.
     [TestMethod]
     [DataRow(99)]
     [DataRow(100)]
     [DataRow(101)]
     [DataRow(3000)]
-    public void OnlyTheFirstHundredUnknownReferencesCarryASuggestion(int count)
+    public void AFileReportsItsFirstHundredUnknownReferences(int count)
     {
         var text = new StringBuilder(":Store(@Node)\nnode: [:]\n");
         for (var number = 0; number < count; number++) text.Append($"zzzzzzzz{number}: [next: @nodd]\n");
@@ -154,17 +154,25 @@ public sealed class GesLargeBlockTests
         {
             // Every read starts anew.
             var errors = Assert.Throws<GesStoreException>(() => GesStore.Read(types.HandleType("Node"), [new GesStoreRoot("r", "a")], new Files(text.ToString()))).Diagnostics;
-            Assert.HasCount(count, errors);
-            for (var index = 0; index < count; index++)
+            Assert.HasCount(Math.Min(count, 101), errors);
+            if (count > 100)
+            {
+                Assert.AreEqual("document.moreErrors", errors[100].Code);
+                Assert.AreEqual(103, errors[100].Location.Line);
+                Assert.AreEqual(count == 101 ? "There is 1 more error, here." : "There are 2900 more errors, the first of them here.", errors[100].Message);
+            }
+
+            for (var index = 0; index < Math.Min(count, 100); index++)
             {
                 Assert.AreEqual(GesStoreException.UnknownReference, errors[index].Code);
                 Assert.AreEqual(index + 3, errors[index].Location.Line);
-                Assert.AreEqual(index < 100 ? "node" : null, errors[index].Suggestion);
-                Assert.AreEqual(index < 100 ? "@nodd names no entry. Did you mean @node?" : "@nodd names no entry.", errors[index].Message);
+                Assert.AreEqual("node", errors[index].Suggestion);
+                Assert.AreEqual("@nodd names no entry. Did you mean @node?", errors[index].Message);
             }
         }
     }
 
+    // Only the first 100 unknown references of one read search for a suggestion; the later ones keep code, position and message.
     // The first references are those of the reported order over all files and types: the errors of the root file stand before those
     // of its imports, which are found first here. Errors without a search count nothing, searches without a result do.
     [TestMethod]
@@ -172,7 +180,7 @@ public sealed class GesLargeBlockTests
     {
         var types = GesSchemaSet.Parse(Nodes);
         var root = new StringBuilder(":Store(@Node, @Part)\nimport 'more.gesd'\n@Node {\n  doc: import 'doc.gesd'\n  node: [:]\n");
-        for (var number = 0; number < 30; number++) root.Append($"  zzzzzzzz{number}: [next: @nodd, lost: @gone, part: @weel, links: [@xxxxxxxxxxxxxxxx]]\n");
+        for (var number = 0; number < 24; number++) root.Append($"  zzzzzzzz{number}: [next: @nodd, lost: @gone, part: @weel, links: [@xxxxxxxxxxxxxxxx]]\n");
         root.Append("}\n@Part { wheel: [:] }\n");
         var files = new Files(new Dictionary<string, string>
         {
@@ -181,10 +189,10 @@ public sealed class GesLargeBlockTests
             ["doc.gesd"] = ":Schema(:Node)\nlinks: [" + string.Join(", ", Enumerable.Repeat("@nodd", 20)) + "]\n"
         });
         var errors = Assert.Throws<GesStoreException>(() => GesStore.Read([types.HandleType("Node"), types.HandleType("Part")], [new GesStoreRoot("r", "a")], files)).Diagnostics;
-        var expected = Enumerable.Range(0, 30).SelectMany(_ => new[] { "node", null, "wheel", null })
-            .Concat(Enumerable.Range(0, 40).Select(index => index < 10 ? "node" : null)).ToArray();
+        var expected = Enumerable.Range(0, 24).SelectMany(_ => new[] { "node", null, "wheel", null })
+            .Concat(Enumerable.Range(0, 40).Select(index => index < 28 ? "node" : null)).ToArray();
         CollectionAssert.AreEqual(expected, errors.Select(error => error.Suggestion).ToArray());
-        Assert.AreEqual("a a a a more.gesd doc.gesd", string.Join(" ", new[] { 0, 1, 2, 119, 120, 159 }.Select(index => errors[index].Location.SourceName)));
+        Assert.AreEqual("a a a a more.gesd doc.gesd", string.Join(" ", new[] { 0, 1, 2, 95, 96, 135 }.Select(index => errors[index].Location.SourceName)));
     }
 
     // A state document read alone and a host's load have the same limit, and a dependency's ids are searched like read ones.
@@ -195,7 +203,7 @@ public sealed class GesLargeBlockTests
         var type = types.HandleType("Node");
         var store = GesStore.Read(type, [new GesStoreRoot("r", "a")], new Files(":Store(@Node)\nnode: [:]\n"));
         var links = string.Join(", ", Enumerable.Repeat("@nodd", 120));
-        var expected = Enumerable.Range(0, 120).Select(index => index < 100 ? "node" : null).ToArray();
+        var expected = Enumerable.Range(0, 101).Select(index => index < 100 ? "node" : null).ToArray();
         var alone = Assert.Throws<GesStoreException>(() => GesStore.ReadState(type, $":Schema(:Node)\nlinks: [{links}]\n", [store]));
         CollectionAssert.AreEqual(expected, alone.Diagnostics.Select(error => error.Suggestion).ToArray());
         var host = GameEventScriptHost.CreateBuilder().WithHandleStorage(type).Build();

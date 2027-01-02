@@ -1384,8 +1384,8 @@ bytes whose key is read, `dump` bytes to dump, `dumpBaseline` the full record th
 root is bound, which by default holds for a root without a document. The expectation `schema`
 contains any of `error` (`code` with optional `line` and `column`; it stands alone), `canonical`,
 `hash`, `bindingHash`, `maxByteCount`, `encoded` (`bytes` or `error` with `code` and optional
-`path`), `decoded` (`value` and `byteCount`, or `error`), `deltaEncoded` (`bytes` or `error`), `deltaDecoded` (`record` and `deltaByteCount`, or `error`), `key`, `dump` (`text` and `valid`), `description`, `document` (`ok: true` or
-`error`) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
+`path`), `decoded` (`value` and `byteCount`, or `error`), `deltaEncoded` (`bytes` or `error`), `deltaDecoded` (`record` and `deltaByteCount`, or `error`), `key`, `dump` (`text` and `valid`), `description`, `document` (`ok: true`, or
+`error` and `errors` as for [`documentApi`](#documentapi)) and `network` (`canonical` and `hash` of the bound network). The contract is [GES schemas](../Schemas.md);
 networks are owned by [GES network](../Network.md), *since 0.6.0*.
 
 *Since: Unreleased —* all errors. In place of `error`, the expectation `errors` is the complete list of the [errors of the sources](../Schemas.md#source-errors) in
@@ -1641,10 +1641,15 @@ the printed text back with the same implementation.
 The expectation is a `document` mapping with exactly one outcome: the expected
 root `value` with an optional `schema`, an `error` with `code` (without the
 `document.` prefix), `line`, `column` and, for `limitExceeded` only, `limitName`
-and `limit`, or `rejected: true` for a value that cannot be a document. An error
+and `limit`, and `errors`, or `rejected: true` for a value that cannot be a document. An error
 expectation reads text without printing. A value expectation must hold for the
 read document and for the printed-and-reread document; printed text itself is
 never compared, because document layout is not normative.
+
+*Since: Unreleased —* all errors. `error` is the error reading ends with, and `errors` the complete list of a [validation](../Documents.md#all-errors) in order, each
+with `code` in full, `line`, `column`, `endLine` and `endColumn`, all four absent for an error without a place, and optionally `phase` (`document` or `schema`).
+Without `errors`, the document has this error and no other. Without `error`, reading ends with the first of `errors`. The `document` expectation of a `schemaApi` case
+has the same two members, whose `error` has its full code.
 
 ```yaml
 documentApi:

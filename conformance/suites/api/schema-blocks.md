@@ -670,7 +670,12 @@ schemaApi: {"sources": ["tags :UI_Kind as (#column, #row, #text, #spacer)\nschem
 
 ```yaml
 gesBlock: expect
-schema: {"document": {"error": {"code": "document.unclosedBracket", "line": 4, "column": 8}}}
+schema:
+  document:
+    error: {"code": "document.unclosedBracket", "line": 4, "column": 8}
+    errors:
+      - {"code": "document.unknownField", "line": 4, "column": 1, "endLine": 4, "endColumn": 6}
+      - {"code": "document.unclosedBracket", "line": 4, "column": 8, "endLine": 4, "endColumn": 9}
 ```
 
 ---
@@ -842,15 +847,7 @@ schemaApi:
 
 ```yaml
 gesBlock: expect
-schema:
-  store:
-    errors:
-      - code: "document.unexpectedToken"
-        location:
-          root: "b"
-          path: "entry.gesd"
-          line: 2
-          column: 7
+schema: {"store": {"errors": [{"code": "store.duplicateId", "location": {"root": "b", "path": "entry.gesd", "line": 2, "column": 1}, "other": {"root": "a", "path": "nested.gesd", "line": 2, "column": 1}}, {"code": "document.unexpectedToken", "location": {"root": "b", "path": "entry.gesd", "line": 2, "column": 7}}]}}
 ```
 
 ---

@@ -39,7 +39,9 @@ internal enum GesDocumentNodeKind : byte
     // A block `head positional, label: value { body }` read against a schema (specs/Documents.md#blocks): the head word
     // in Name, the labelled values in Labels, Children and KeyOffsets, the optional Positional value and Body List, the
     // offset of the body's `{` in Offset (-1 without a body), and the error reading reported for it before blocks.
-    Block
+    Block,
+    // A part that could not be read, in a document whose errors are all reported (specs/Documents.md#all-errors).
+    Error
 }
 
 // How a bare name is written.
@@ -133,6 +135,8 @@ internal sealed class GesDocumentNode
     internal static GesDocumentNode Block(string head, GesDocumentNode? positional, string[] labels, GesDocumentNode[] values, int[] labelOffsets, GesDocumentNode? body, int open, GesDocumentDiagnostic pending)
         => new(GesDocumentNodeKind.Block) { Name = head, Positional = positional, Labels = labels, Children = values, KeyOffsets = labelOffsets, Body = body, Offset = open, Pending = pending };
 
+    internal static GesDocumentNode Error(int start) => new(GesDocumentNodeKind.Error) { Start = start };
+
     internal static GesDocumentNode Text(string value) => new(GesDocumentNodeKind.Text) { Name = value };
 
     internal static GesDocumentNode BooleanValue(bool value) => new(GesDocumentNodeKind.Boolean) { Boolean = value };
@@ -157,6 +161,31 @@ internal sealed class GesDocumentNode
 
     // Whether a Map key is a reference: a handle key whose label has no type, as `@scout` has none.
     internal bool IsReferenceKey(int index) => IsHandleKey(index) && Labels[index].IndexOf(':') < 0;
+
+    // Whether a part of the value could not be read.
+    internal bool HoldsErrors(HashSet<GesDocumentNode>? broken)
+    {
+        if (Kind == GesDocumentNodeKind.Error || broken?.Contains(this) == true || Positional?.HoldsErrors(broken) == true || Body?.HoldsErrors(broken) == true) return true;
+        foreach (var child in Children)
+            if (child.HoldsErrors(broken)) return true;
+        return false;
+    }
+
+    // A Map without some of its entries, in order.
+    internal GesDocumentNode Without(HashSet<int> entries)
+    {
+        var map = Map(Kept(Labels), Kept(Children), Kept(KeyOffsets), Kept(HandleKeys));
+        map.Start = Start;
+        return map;
+
+        T[] Kept<T>(T[] values)
+        {
+            var kept = new List<T>(values.Length);
+            for (var index = 0; index < values.Length; index++)
+                if (!entries.Contains(index)) kept.Add(values[index]);
+            return kept.ToArray();
+        }
+    }
 
     // A copy with other labels and children, which a store uses to replace references.
     internal GesDocumentNode With(string[] labels, GesDocumentNode[] children) => new(Kind)
@@ -296,6 +325,16 @@ internal sealed class GesDocumentSyntax(string text, GesDocumentNode? root, GesD
 
     internal GesDocumentDiagnostic? Diagnostic { get; } = diagnostic;
 
+    // Every reading error where all were asked for, which leaves a root with error nodes unless a limit or the header ended
+    // reading; else empty.
+    internal GesDocumentDiagnostic[] Diagnostics { get; init; } = [];
+
+    // The containers in which an entry failed to read, so that they may lack what the text holds; null without one.
+    internal HashSet<GesDocumentNode>? Broken { get; init; }
+
+    // Whether the schema header could be read, or none stands there.
+    internal bool HasReadableHeader { get; init; } = true;
+
     // Whether a value is a bare name, which only a schema check gives a value.
     internal bool HasNames { get; init; }
 
@@ -345,6 +384,25 @@ internal sealed class GesDocumentLines(string text)
 
         Walk(Text, offset, ref place.Index, ref place.Line, ref place.Column);
         return (place.Line, place.Column);
+    }
+
+    // The end of the token at an offset: a name with the `:`, `@` or `#` before it, a number, a quoted text on its line or one
+    // symbol; the offset itself at a space or the end of a line or of the text.
+    internal static int TokenEnd(string text, int offset)
+    {
+        if (offset >= text.Length || text[offset] is ' ' or '\t' or '\n' or '\r') return offset;
+        var end = offset;
+        if (text[offset] is '\'' or '"')
+        {
+            if (GesTextLiteralReader.Read(text, ref end) is null) end = text.Length;
+            var line = text.AsSpan(offset, end - offset).IndexOfAny('\n', '\r');
+            return line < 0 ? end : offset + line;
+        }
+
+        if (text[offset] == '@' && GesHandleLiteral.Read(text, offset, out _, out _) is var handle && handle > offset) return handle;
+        if (text[end] is ':' or '@' or '#') end++;
+        while (end < text.Length && (GesText.IsAsciiLetter(text[end]) || GesText.IsAsciiDigit(text[end]) || text[end] is '_' or '.' or '%' or '+' or '-' or '°')) end++;
+        return end > offset + 1 || end > offset && text[offset] is not (':' or '@' or '#') ? end : offset + GesText.ScalarUtf16LengthAt(text, offset);
     }
 
     // The first index that counts: after a leading byte order mark.
@@ -452,6 +510,15 @@ internal sealed class GesStoreSyntax(string text, bool isStore, string[] typeNam
     internal GesStoreItem[] Items { get; } = items;
 
     internal GesDocumentDiagnostic? Diagnostic { get; } = diagnostic;
+
+    // Every reading error where all were asked for, which leaves the items that could be read; else empty.
+    internal GesDocumentDiagnostic[] Diagnostics { get; init; } = [];
+
+    // The containers in which an entry failed to read; null without one.
+    internal HashSet<GesDocumentNode>? Broken { get; init; }
+
+    // False where an error hides which types the file names.
+    internal bool HasReadableHeader { get; init; } = true;
 
     // The offsets of the head words of the blocks read before any error, in text order.
     internal int[] BlockHeads { get; init; } = [];

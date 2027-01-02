@@ -212,7 +212,7 @@ ges build [<build.gesd>] [<target|step> ...] [--check | --plan | --watch] [--kee
 The build file is the argument that ends in `.gesd`, otherwise `build.gesd` in the current directory. Both CLIs run it
 the same way and print the same text, except for durations; `dotnet ges` prints `ges` in its plan too.
 
-1. **Reading.** The document check against `:GesBuild` runs first and reports its first error as `ges document check`
+1. **Reading.** The document check against `:GesBuild` runs first and reports [its errors](Documents.md#all-errors) as `ges document check`
    does: `path(line,column): error document.code: message`.
 2. **Validation.** Then `build.local.gesd` is read, the variables are replaced, and the build validation reports every
    error below, in file order, as `path(line,column): error build.code: message`, followed by those of

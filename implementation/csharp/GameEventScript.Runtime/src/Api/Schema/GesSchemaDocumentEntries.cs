@@ -69,7 +69,7 @@ internal sealed partial class GesSchemaDocumentCheck
     // `@X in :P`: the entry the handle names passes the rule of the filtered projection P.
     private IEnumerable<(Failure, GesSourceLocation?)> EntryWithin(EntryClause clause, EntryLookup entry)
     {
-        if (!Applies(clause.Type, clause.Frame) || entry(clause.Value!.Name) is not { } named || named.IsWithin(clause.Type.Within!)) yield break;
+        if (IsWhenOpen(clause.Type, clause.Frame) || !Applies(clause.Type, clause.Frame) || entry(clause.Value!.Name) is not { } named || named.IsWithin(clause.Type.Within!)) yield break;
         yield return (new Failure(InvalidEntry, clause.Start, clause.Place, null, FailureDetail.Of("{0} is no :{1}", named.Handle, clause.Type.Within!.Name)), named.Origin);
     }
 
@@ -83,7 +83,7 @@ internal sealed partial class GesSchemaDocumentCheck
     // `name in h.l`: a key of the List l in the entry h names; one left out under `or first` is the first, which must exist.
     private IEnumerable<(Failure, GesSourceLocation?)> NameInEntry(EntryClause clause, EntryLookup entry)
     {
-        if (!Applies(clause.Type, clause.Frame)) yield break;
+        if (IsWhenOpen(clause.Type, clause.Frame) || !Applies(clause.Type, clause.Frame)) yield break;
         var (node, held, type) = HandleOf(clause.Type.AnchorName, clause.Frame);
         if (!held)
         {
@@ -108,7 +108,8 @@ internal sealed partial class GesSchemaDocumentCheck
     // left to the entry by `unless b` is named.
     private IEnumerable<(Failure, GesSourceLocation?)> CoveringEntry(EntryClause clause, EntryLookup entry)
     {
-        var given = Keys(clause);
+        if (IsWhenOpen(clause.Type, clause.Frame)) yield break;
+        var given = Keys(clause, out var hides);
         var applies = Applies(clause.Type, clause.Frame);
         var (node, held, type) = HandleOf(clause.Type.AnchorName, clause.Frame);
         if (!applies || !held)
@@ -141,6 +142,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 yield return (new Failure(DuplicateArgument, key.Start, PlaceOf(clause, key), key.Field, FailureDetail.Of("'{0}' of {1} is given already", names.Shown(text), names.Handle)), names.Origin);
         }
 
+        if (hides) yield break;
         foreach (var (name, optional) in keys)
             if (!optional && seen.Add(name))
                 yield return (new Failure(MissingArgument, node!.Start, clause.Place, null, FailureDetail.Of("{0} needs '{1}' of '{2}'", names.Handle, names.Shown(name), clause.Type.EntryList!.List)), names.Origin);
@@ -175,6 +177,7 @@ internal sealed partial class GesSchemaDocumentCheck
         for (; frame is not null; frame = frame.Outer)
         {
             if (GesSchemaRules.Field(frame.Schema.Declared, name) is not { } field) continue;
+            if (IsOpen(frame.Map, frame.Schema, name)) return (null, true, null);
             var (value, _) = Held(frame.Map, frame.Schema, name);
             if (value is null) return (null, false, null);
             return (value.Kind == GesDocumentNodeKind.Handle ? value : null, true, Array.Find(field.Alternatives, static type => type.Kind == GesSchemaTypeKind.Handle)!.Handle);
@@ -197,10 +200,11 @@ internal sealed partial class GesSchemaDocumentCheck
         }
     }
 
-    // What each element of a covering List names.
-    private List<EntryKey> Keys(EntryClause clause)
+    // What each element of a covering List names. `hides` is for a List in which an error may hide a name.
+    private List<EntryKey> Keys(EntryClause clause, out bool hides)
     {
         var keys = new List<EntryKey>();
+        hides = clause.Value is not null && IsBroken(clause.Value);
         if (clause.Value is null) return keys;
         var element = clause.Type.Element!;
         var by = clause.Type.EntryList!;
@@ -210,15 +214,27 @@ internal sealed partial class GesSchemaDocumentCheck
             var none = new EntryKey(null, item.Start, index);
             if (EntrySchema(item, element, clause.Place, index) is not { } schema || GesSchemaDocument.Entries(EntryRecord(item, schema)) is not { } fields)
             {
-                keys.Add(none);
+                if (_findings is null) keys.Add(none);
+                else hides = true;
                 continue;
             }
 
             var name = by.By;
+            if (IsOpen(fields, schema, by.By))
+            {
+                hides = true;
+                continue;
+            }
+
             if (by.ByTags.Length > 0)
             {
                 var tag = Text(Held(fields, schema, by.By));
                 name = Array.Find(by.ByTags, pair => pair.Tag == tag).Field;
+                if (name is not null && IsOpen(fields, schema, name))
+                {
+                    hides = true;
+                    continue;
+                }
             }
 
             if (name is null || Held(fields, schema, name) is var held && Text(held) is not { } text) keys.Add(none);

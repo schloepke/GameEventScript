@@ -416,6 +416,10 @@ its header names, so `@Target:3~5` on `target` above fails there:
 ges document check sighting.gesd --schema sighting.gess
 ```
 
+> **Since: Unreleased** — all errors
+
+It lists every error of a document, not only the first, so one run shows all that is to be repaired.
+
 ## Refs
 
 In a document, a version may also be a *ref*: `@Unit:drone.gnabblo~#live` or `@Unit:drone.gnabblo~'1.0'` names a

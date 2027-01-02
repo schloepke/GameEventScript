@@ -1627,10 +1627,9 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.fieldType"
-      line: 2
-      column: 9
+    errors:
+      - {"code": "document.fieldType", "line": 2, "column": 9, "endLine": 2, "endColumn": 17}
+      - {"code": "document.fieldType", "line": 3, "column": 7, "endLine": 3, "endColumn": 8}
 ```
 
 ---
@@ -1655,10 +1654,9 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.outOfRange"
-      line: 2
-      column: 9
+    errors:
+      - {"code": "document.outOfRange", "line": 2, "column": 9, "endLine": 2, "endColumn": 22}
+      - {"code": "document.fieldType", "line": 3, "column": 7, "endLine": 3, "endColumn": 8}
 ```
 
 ---
@@ -1683,10 +1681,9 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.fieldType"
-      line: 3
-      column: 8
+    errors:
+      - {"code": "document.fieldType", "line": 3, "column": 8, "endLine": 3, "endColumn": 16}
+      - {"code": "document.fieldType", "line": 4, "column": 7, "endLine": 4, "endColumn": 8}
 ```
 
 ---
@@ -1711,10 +1708,9 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.fieldType"
-      line: 2
-      column: 9
+    errors:
+      - {"code": "document.fieldType", "line": 2, "column": 9, "endLine": 2, "endColumn": 20}
+      - {"code": "document.fieldType", "line": 3, "column": 7, "endLine": 3, "endColumn": 8}
 ```
 
 ---

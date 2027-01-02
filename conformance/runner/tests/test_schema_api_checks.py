@@ -54,6 +54,21 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         for errors in ([error, error], [], None):
             self.assertEqual('failed', verdict(error, errors))
 
+    def test_the_errors_of_a_document_are_one_complete_list(self):
+        case = self.cases['check-parts']
+        errors = [dict(item, phase=item.get('phase', 'document')) for item in case.expected['schema']['document']['errors']]
+        first = {key: errors[0][key] for key in ('code', 'line', 'column')}
+
+        def verdict(listed, error=first):
+            return compare(case, {'status': 'ok', 'schema': {'document': {'error': error, 'errors': listed}}})[0]
+
+        self.assertEqual('passed', verdict(errors))
+        for listed in (errors[1:], errors[::-1], [*errors, errors[-1]]):
+            self.assertEqual('failed', verdict(listed))
+        self.assertEqual('failed', verdict(errors, dict(first, column=99)))
+        self.refuses(case, {'document': {'ok': True, 'errors': errors}})
+        self.refuses(case, {'document': {'errors': []}})
+
     def test_all_errors_are_compared_as_one_complete_list(self):
         case = self.cases['all-errors-files']
         errors = case.expected['schema']['errors']

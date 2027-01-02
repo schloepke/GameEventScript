@@ -9,7 +9,7 @@ namespace GameEventScript.Syntax;
 
 // Categorizes GES document text token by token, also after an error: keys and labels before their colon, the schema
 // header, typed forms with their message and parameter names, scalars and comments, block head words and braces, and in
-// a store file its header, imports, module blocks and references. The diagnostic and the block heads are the reader's.
+// a store file its header, imports, module blocks and references. The diagnostics and the block heads are the reader's.
 internal static class GesDocumentHighlighting
 {
     private enum Context : byte
@@ -27,12 +27,12 @@ internal static class GesDocumentHighlighting
 
     internal static void Highlight(string text, GesSpanBuilder spans, List<GesHighlightDiagnostic> diagnostics, int maximumInputScalars, int maximumItems)
     {
-        var store = GesDocumentReader.ReadStore(text, maximumInputScalars, maximumItems);
+        var store = GesDocumentReader.ReadStoreAll(text, maximumInputScalars, maximumItems);
         var isStore = store.IsStore;
         // A document that names its schema, like a store file, may hold bare names and blocks, which only the schema
         // check judges.
         var names = !isStore && GesDocumentReader.ReadHeader(text).Kind != GesDocumentSchemaSyntax.None;
-        var document = isStore ? null : GesDocumentReader.Read(text, references: true, names, maximumInputScalars, maximumItems);
+        var document = isStore ? null : GesDocumentReader.ReadAll(text, references: true, names, maximumInputScalars, maximumItems);
         var heads = new HashSet<int>(document?.BlockHeads ?? store.BlockHeads);
         var contexts = new List<Context>();
         // Whether a module name follows, until its `{`.
@@ -163,8 +163,7 @@ internal static class GesDocumentHighlighting
             spans.Add(start, position - start, kind);
         }
 
-        var diagnostic = document is null ? store.Diagnostic : document.Diagnostic;
-        if (diagnostic is not null)
+        foreach (var diagnostic in document?.Diagnostics ?? store.Diagnostics)
             diagnostics.Add(new GesHighlightDiagnostic(diagnostic.Code, Code.Explain(diagnostic.Code, diagnostic.LimitName, diagnostic.LimitValue), diagnostic.Start, diagnostic.End - diagnostic.Start));
     }
 

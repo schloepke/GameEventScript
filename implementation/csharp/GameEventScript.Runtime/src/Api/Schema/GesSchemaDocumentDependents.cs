@@ -76,6 +76,11 @@ internal sealed partial class GesSchemaDocumentCheck
     // What a name that failed its check selects until the failure is reported: a `type at` value takes anything there.
     private static readonly Selection Failed = new([], null);
 
+    // The start of a path where a check for all errors does not know it.
+    private static readonly GesResolvedDeclaration Open = new();
+
+    private bool IsOpen(Selection selection) => _findings is not null && selection == Failed;
+
     // An answer of an alternative for a value; a type with dependent fields answers within one record, since its anchors
     // decide.
     private readonly record struct Key(GesResolvedType Type, GesDocumentNode Value, Frame? Context);
@@ -200,8 +205,8 @@ internal sealed partial class GesSchemaDocumentCheck
     // The value of the nearest field of that name from the current record outward, with its record and field; the value is null
     // when the document leaves the field out or holds nothing there. For `name in`, a root list is also the anchor of the values
     // inside its own entries while they are checked, so an entry may name any entry of its List, itself included; a path with
-    // roots does not see the List it stands in.
-    private (GesDocumentNode? Value, Frame? Frame, GesResolvedField? Field) Anchor(string name, bool checking = false, Frame? from = null)
+    // roots does not see the List it stands in. `Open` is for a field of which nobody knows what it holds.
+    private (GesDocumentNode? Value, Frame? Frame, GesResolvedField? Field, bool Open) Anchor(string name, bool checking = false, Frame? from = null)
     {
         from ??= _frame;
         for (var frame = from; frame is not null; frame = frame.Outer)
@@ -209,15 +214,16 @@ internal sealed partial class GesSchemaDocumentCheck
             if (GesSchemaRules.Field(frame.Schema.Declared, name) is not { } field) continue;
             if (frame.Value(name) is not { } value)
             {
-                if (!checking || !field.IsRootList || frame == from || frame.Current?.Name != name || frame.CurrentValue is null) return (null, frame, field);
+                if (!checking || !field.IsRootList || frame == from || frame.Current?.Name != name || frame.CurrentValue is null) return (null, frame, field, IsOpen(frame.Map, frame.Schema, name));
                 value = frame.CurrentValue;
             }
 
+            if (IsUnknown(value)) return (value, frame, field, true);
             value = Given(value);
-            return (value.Kind == GesDocumentNodeKind.Nothing ? null : value, frame, field);
+            return (value.Kind == GesDocumentNodeKind.Nothing ? null : value, frame, field, false);
         }
 
-        return (null, null, null);
+        return (null, null, null, false);
     }
 
     // A value as checked: a bare name's given value, a block's record, a form's constructed one.
@@ -241,13 +247,17 @@ internal sealed partial class GesSchemaDocumentCheck
     // name's. Null for none, with whether the document gives the field a value.
     private Selection? Selecting(string name, out bool given)
     {
-        var (value, frame, field) = Anchor(name);
+        var (value, frame, field, open) = Anchor(name);
         given = value is not null;
         if (frame is null) return null;
+        if (open) return Failed;
         if (value is not null) return frame.Selected?.TryGetValue(name, out var selection) == true ? selection : null;
         foreach (var type in field!.Alternatives)
-            if (type.OrFirst && Applies(type, frame))
-                return Declared(type.AnchorName, frame, 0, null, null, out _) ?? Failed;
+        {
+            if (type.OrFirst && IsWhenOpen(type, frame)) return Failed;
+            if (type.OrFirst && Applies(type, frame)) return Declared(type.AnchorName, frame, 0, null, null, out _) ?? Failed;
+        }
+
         return null;
     }
 
@@ -266,11 +276,12 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (type.Anchor == GesSchemaAnchorKind.TypeAt)
         {
-            if (Selecting(type.AnchorName, out var given) is { } selection) return selection == Failed || Foreign(selection.Types, value);
+            if (Selecting(type.AnchorName, out var given) is { } selection) return selection == Failed ? _findings is null || Unsure() : Foreign(selection.Types, value);
             return given ? Fail(MissingAnchor, value.Start, detail: FailureDetail.Of("'{0}' names nothing here", type.AnchorName)) : Missing(type.AnchorName, value);
         }
 
-        var (held, _, _) = Anchor(type.AnchorName);
+        var (held, _, _, open) = Anchor(type.AnchorName);
+        if (open) return Unsure();
         return held is null ? Missing(type.AnchorName, value) : Foreign(TypesFor(held.Name), value);
     }
 
@@ -313,8 +324,8 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         if (type.Anchor == GesSchemaAnchorKind.TypeAt) return Selecting(type.AnchorName, out _)?.Types;
 
-        var (held, _, _) = Anchor(type.AnchorName);
-        return held is { Kind: GesDocumentNodeKind.TypeValue } ? TypesFor(held.Name) : null;
+        var (held, _, _, open) = Anchor(type.AnchorName);
+        return !open && held is { Kind: GesDocumentNodeKind.TypeValue } ? TypesFor(held.Name) : null;
     }
 
     // A Text with an anchor: a path, a declared name or an argument label, whose selection a `type at` field takes; a Tag
@@ -329,6 +340,12 @@ internal sealed partial class GesSchemaDocumentCheck
             frame.Selected?.Remove(field);
             Collect(type, value, text);
             return true;
+        }
+
+        if (type.ChecksLater && IsWhenOpen(type, frame))
+        {
+            (frame.Selected ??= new(StringComparer.Ordinal))[field] = Failed;
+            return Unsure();
         }
 
         if (type.ChecksLater && !Applies(type, frame))
@@ -365,7 +382,7 @@ internal sealed partial class GesSchemaDocumentCheck
                 continue;
             }
 
-            if (!type.OrFirst || !Applies(type, _frame!)) continue;
+            if (!type.OrFirst || IsWhenOpen(type, _frame!) || !Applies(type, _frame!)) continue;
             Declared(type.AnchorName, _frame!, start, null, field.Name, out var failure);
             if (failure is not null && !Later(failure)) return false;
         }
@@ -373,8 +390,8 @@ internal sealed partial class GesSchemaDocumentCheck
         return true;
     }
 
-    // An entry of a root list: its name, its type value and where its name stands.
-    private readonly record struct Named(string Name, string Type, int Start);
+    // An entry of a root list: its name, its type value and where its name stands. Nobody knows the type of an open one.
+    private readonly record struct Named(string Name, string Type, int Start, bool IsOpen);
 
     // A root list to look names up in: its elements, their type, the field that names them, and its place in the document where the
     // entries are of several schemas.
@@ -401,8 +418,15 @@ internal sealed partial class GesSchemaDocumentCheck
         // A keyed List that declares only names has no `:Type` field.
         var typedField = schema is null ? null : Array.Find(schema.Declared, static candidate => candidate.Alternatives is [{ Kind: GesSchemaTypeKind.Type }]);
         var typeIndex = typedField is null ? -1 : Array.IndexOf(fields.Labels, typedField.Name);
+        if (IsUnknown(fields.Children[keyIndex])) return null;
         var name = Given(fields.Children[keyIndex]);
-        return new Named(name.Name, typeIndex < 0 ? "" : TypeText(Given(fields.Children[typeIndex]), typedField!.Alternatives[0]), name.Start);
+        var open = typedField is not null && IsOpen(fields, schema!, typedField.Name);
+        var type = typeIndex < 0 || open ? "" : TypeText(Given(fields.Children[typeIndex]), typedField!.Alternatives[0]);
+        // A value that names no type of the field is an error there, which an entry not checked yet has not shown.
+        // An entry that could not be read whole may be another alternative.
+        open |= list.Element.Length > 1 && IsBroken(fields);
+        open |= _findings is not null && typeIndex >= 0 && (type.Length == 0 || TypeValueFailure(typedField!.Alternatives[0], _scope, type, out _) is not null);
+        return new Named(name.Name, type, name.Start, open);
     }
 
     // The entry a root list declares under a name, or its first one without a name; null when it declares none.
@@ -449,7 +473,12 @@ internal sealed partial class GesSchemaDocumentCheck
         if (_unspelled?.Contains((given, schema)) == true) return given;
         // The spelling depends only on the entry and the schema, so the check of the entry later takes the same record; one that
         // spells none is kept apart, and that check reports its error itself.
-        if (GesSchemaBlocks.Record(given, schema).Record is { } spelled) return (_spelled ??= new())[(given, schema)] = spelled;
+        if (GesSchemaBlocks.Record(given, schema).Record is { } spelled)
+        {
+            if (IsBroken(given)) _findings!.Broken.Add(spelled);
+            return (_spelled ??= new())[(given, schema)] = spelled;
+        }
+
         (_unspelled ??= new()).Add((given, schema));
         return given;
     }
@@ -468,7 +497,7 @@ internal sealed partial class GesSchemaDocumentCheck
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var list = Listed(value, field, _frame!);
         for (var index = 0; index < list.Items.Length; index++)
-            if (Entry(list, index) is { } entry && !seen.Add(entry.Name)) return Fail(DuplicateName, entry.Start, detail: FailureDetail.Of("'{0}' is declared twice", entry.Name));
+            if (Entry(list, index) is { } entry && !seen.Add(entry.Name) && !Fail(DuplicateName, entry.Start, detail: FailureDetail.Of("'{0}' is declared twice", entry.Name)) && !Past(null)) return false;
         return true;
     }
 
@@ -476,7 +505,7 @@ internal sealed partial class GesSchemaDocumentCheck
     private bool TryDeclared(GesResolvedType type, GesDocumentNode value, string text, out Selection? selection)
     {
         selection = Declared(type.AnchorName, _frame!, value.Start, text, null, out var failure);
-        if (failure is null) return true;
+        if (failure is null) return selection != Failed || Unsure();
         selection = Failed;
         return type.ChecksLater ? Later(failure) : Fail(failure);
     }
@@ -486,14 +515,19 @@ internal sealed partial class GesSchemaDocumentCheck
     private Selection? Declared(string anchor, Frame from, int start, string? text, string? at, out Failure? failure)
     {
         failure = null;
-        var (list, frame, field) = Anchor(anchor, checking: true, from: from);
+        var (list, frame, field, open) = Anchor(anchor, checking: true, from: from);
+        if (open) return Failed;
         if (list is null)
         {
             failure = Missing(anchor, start, at);
             return null;
         }
 
-        if (Entry(Listed(list, field!, frame!), text) is { } entry) return Typed(entry.Type);
+        var entries = Listed(list, field!, frame!);
+        var found = Entry(entries, text);
+        // The first name may be that of an entry that cannot be read.
+        if ((found is null || text is null) && IsOpen(list, entries)) return Failed;
+        if (found is { } entry) return entry.IsOpen ? Failed : Typed(entry.Type);
         failure = Broken(UnknownName, start, at, text is null ? FailureDetail.Of("'{0}' declares no first name", anchor) : FailureDetail.Of("'{0}' declares no '{1}'", anchor, text));
         return null;
     }
@@ -502,7 +536,13 @@ internal sealed partial class GesSchemaDocumentCheck
     private bool TryArgument(GesResolvedType type, GesDocumentNode value, string text, out Selection? selection)
     {
         selection = null;
-        var (handler, _, _) = Anchor(type.AnchorName);
+        var (handler, _, _, open) = Anchor(type.AnchorName);
+        if (open)
+        {
+            selection = Failed;
+            return Unsure();
+        }
+
         if (handler is null) return Missing(type.AnchorName, value);
         if (Array.IndexOf(handler.Labels, text) < 0) return Fail(UnknownName, value.Start, detail: FailureDetail.Of("{0} has no parameter '{1}'", handler.Name, text));
         for (var index = (_arguments?.Count ?? 0) - 1; index >= 0; index--)
@@ -524,7 +564,8 @@ internal sealed partial class GesSchemaDocumentCheck
     // `:Handler in s`: a signature of the handler set s, whose labels name every parameter.
     private bool HandlerIn(GesResolvedType type, GesDocumentNode handler)
     {
-        var (set, _, _) = Anchor(type.AnchorName);
+        var (set, _, _, open) = Anchor(type.AnchorName);
+        if (open) return Unsure();
         if (set is null) return Missing(type.AnchorName, handler);
         var member = Array.Exists(set.Children, candidate => candidate.Name == handler.Name && candidate.Labels.AsSpan().SequenceEqual(handler.Labels));
         if (!member) return Fail(UnknownName, handler.Start, detail: FailureDetail.Of("'{0}' holds no {1}({2})", type.AnchorName, handler.Name, string.Join(", ", handler.Labels)));
@@ -535,26 +576,41 @@ internal sealed partial class GesSchemaDocumentCheck
     // A List covering a handler: each of the handler's labels is named by exactly one element.
     private bool Covering(GesResolvedType type, GesDocumentNode list, GesResolvedType[] element)
     {
-        var (handler, _, _) = Anchor(type.AnchorName);
-        if (handler is null) return Missing(type.AnchorName, list);
+        var (handler, _, _, open) = Anchor(type.AnchorName);
+        if (handler is null && !open) return Missing(type.AnchorName, list);
         var named = new List<(string Label, int Start)>();
+        // Whether an element may name an argument that an error hides.
+        var hides = open || IsBroken(list);
+        var unsure = _findings?.IsUnsure == true;
         for (var index = 0; index < list.Children.Length; index++)
         {
             var found = new List<(string Label, int Start)>();
             (_arguments ??= new()).Add((type.AnchorName, found));
+            var errors = _findings?.Errors.Count;
+            if (_findings is not null) _findings.IsUnsure = false;
             var holds = Element(element, list, index);
             _arguments.RemoveAt(_arguments.Count - 1);
             if (!holds) return false;
 
             // The alternative that held named its argument last.
             if (found.Count > 0) named.Add(found[found.Count - 1]);
+            else if (_findings is not null) hides |= _findings.IsUnsure || _findings.Errors.Count > errors;
+            if (_findings is not null) unsure |= _findings.IsUnsure;
         }
+
+        if (unsure) Unsure();
+        if (open) return Unsure();
 
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var (label, start) in named)
-            if (!seen.Add(label)) return Fail(DuplicateArgument, start, detail: FailureDetail.Of("'{0}' has an argument already", label));
-        foreach (var label in handler.Labels)
-            if (!seen.Contains(label)) return Fail(MissingArgument, list.Start, detail: FailureDetail.Of("'{0}' has no argument", label));
+            if (!seen.Add(label) && !Fail(DuplicateArgument, start, detail: FailureDetail.Of("'{0}' has an argument already", label)) && !Past(null)) return false;
+        foreach (var label in handler!.Labels)
+        {
+            if (seen.Contains(label)) continue;
+            if (hides) return Unsure();
+            if (!Fail(MissingArgument, list.Start, detail: FailureDetail.Of("'{0}' has no argument", label)) && !Past(null)) return false;
+        }
+
         return true;
     }
 
@@ -566,15 +622,38 @@ internal sealed partial class GesSchemaDocumentCheck
         foreach (var segment in segments)
             if (!GesText.IsFieldName(segment)) return Fail(UnknownName, value.Start, detail: FailureDetail.Of("'{0}' is no path", text));
         (string Type, string Root)? root = null;
+        // Whether nobody knows if a root declares the name, or what it declares it as.
+        var open = false;
         foreach (var name in type.Roots)
         {
-            var (list, frame, field) = Anchor(name);
-            if (list is null || Entry(Listed(list, field!, frame!), segments[0]) is not { } entry) continue;
+            var (list, frame, field, unknown) = Anchor(name);
+            open |= unknown;
+            if (list is null || unknown) continue;
+            var entries = Listed(list, field!, frame!);
+            if (Entry(entries, segments[0]) is not { } entry)
+            {
+                open |= IsOpen(list, entries);
+                continue;
+            }
+
             if (root is not null) return Fail(AmbiguousName, value.Start, detail: FailureDetail.Of("'{0}' is declared by '{1}' and '{2}'", segments[0], root.Value.Root, name));
             root = (entry.Type, name);
+            open |= entry.IsOpen;
+        }
+
+        if (open)
+        {
+            selection = Failed;
+            return Unsure();
         }
 
         if (!TryStart(type, value, root is null, out var start)) return false;
+        if (start == Open)
+        {
+            selection = Failed;
+            return Unsure();
+        }
+
         if (root is { } found)
         {
             if (start is not null && (GesSchemaRules.Field(start.Fields, segments[0]) is not null || Computed(start, segments[0]) is not null))
@@ -656,6 +735,7 @@ internal sealed partial class GesSchemaDocumentCheck
     // enclosing g`, that selects a record, for a relative path (a scalar keeps the start outside it), a sibling's for `relative
     // to` (an optional sibling the document leaves out keeps the anchor's), else the anchor's type; null when it has no fields.
     // A path that a root starts needs no anchor.
+    // `Open` where nobody knows it.
     private bool TryStart(GesResolvedType type, GesDocumentNode value, bool required, out GesResolvedDeclaration? start)
     {
         start = null;
@@ -664,12 +744,18 @@ internal sealed partial class GesSchemaDocumentCheck
             if (_frame!.Selected?.TryGetValue(type.RelativeTo, out var sibling) == true)
             {
                 // A sibling that selects no record gives the path nothing to continue in.
-                start = sibling.Schema;
+                start = IsOpen(sibling) ? Open : sibling.Schema;
                 return start is not null || Fail(UnknownName, value.Start, detail: FailureDetail.Of("'{0}' selects no record that the path could continue in", type.RelativeTo));
             }
 
             // An optional sibling that the document leaves out or holds nothing in leaves the path at the anchor, as a plain path
             // starts; a required one that is absent is a missing anchor, and a value that is no path gives none to continue.
+            if (IsOpen(_frame.Map, _frame.Schema, type.RelativeTo))
+            {
+                start = Open;
+                return true;
+            }
+
             var held = _frame.Value(type.RelativeTo) is { } written ? Given(written) : null;
             if (held is not null && held.Kind != GesDocumentNodeKind.Nothing)
                 return Fail(UnknownName, value.Start, detail: FailureDetail.Of("'{0}' holds no path that the path could continue in", type.RelativeTo));
@@ -680,14 +766,23 @@ internal sealed partial class GesSchemaDocumentCheck
             var continued = type.Enclosing.Length > 0 ? type.Enclosing : _frame!.Current!.Name;
             for (var frame = _frame!.Outer; frame is not null; frame = frame.Outer)
             {
-                start = frame.Selected?.TryGetValue(continued, out var enclosing) == true ? enclosing.Schema : null;
+                start = frame.Selected?.TryGetValue(continued, out var enclosing) == true ? IsOpen(enclosing) ? Open : enclosing.Schema
+                    : IsBroken(frame.Map) && GesSchemaRules.Field(frame.Schema.Declared, continued) is not null && Array.IndexOf(frame.Map.Labels, continued) < 0 ? Open
+                    : null;
                 // A record whose path gives no start may give one by its tag.
-                if (start is null && type.EnclosingTag.Length > 0) start = TagStart(type, frame);
+                if (start is null && type.EnclosingTag.Length > 0)
+                    start = GesSchemaRules.Field(frame.Schema.Declared, type.EnclosingTag) is not null && IsOpen(frame.Map, frame.Schema, type.EnclosingTag) ? Open : TagStart(type, frame);
                 if (start is not null) return true;
             }
         }
 
-        var (anchor, _, _) = Anchor(type.AnchorName);
+        var (anchor, _, _, open) = Anchor(type.AnchorName);
+        if (open)
+        {
+            start = Open;
+            return true;
+        }
+
         if (anchor is null) return !required || Missing(type.AnchorName, value);
         if (anchor.Kind == GesDocumentNodeKind.Handler)
         {

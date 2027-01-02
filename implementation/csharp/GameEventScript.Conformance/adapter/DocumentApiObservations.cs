@@ -67,11 +67,17 @@ internal static class DocumentApiObservations
         {
             var code = exception.Code.Substring("document.".Length);
             observation = exception.LimitName is null
-                ? new { error = (object)new { code, line = exception.Line, column = exception.Column } }
-                : new { error = (object)new { code, line = exception.Line, column = exception.Column, limitName = exception.LimitName, limit = exception.Limit } };
+                ? new { error = (object)new { code, line = exception.Line, column = exception.Column }, errors = Errors(GesDocument.Validate(text)) }
+                : new { error = (object)new { code, line = exception.Line, column = exception.Column, limitName = exception.LimitName, limit = exception.Limit }, errors = Errors(GesDocument.Validate(text)) };
             return null;
         }
     }
+
+    // Every error of a document with its phase and range; one of the document as a whole has no range.
+    internal static object[] Errors(GesDocumentValidation validation)
+        => validation.Diagnostics.Select(error => error.SourceLocation is { } place
+            ? (object)new { phase = error.Phase.ToString().ToLowerInvariant(), code = error.Code, line = place.Line, column = place.Column, endLine = place.EndLine, endColumn = place.EndColumn }
+            : new { phase = error.Phase.ToString().ToLowerInvariant(), code = error.Code }).ToArray();
 
     private static object? Encode(GesDocumentSchema? schema)
         => schema is null ? null : new { kind = schema.Kind == GesDocumentSchemaKind.Type ? "type" : "file", name = schema.Name };

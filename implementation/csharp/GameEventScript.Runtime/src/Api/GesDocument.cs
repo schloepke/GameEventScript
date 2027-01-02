@@ -70,6 +70,24 @@ public sealed class GesDocument : IEquatable<GesDocument>
     /// <exception cref="GesDocumentException">The text is not a valid document or exceeds a literal parsing limit.</exception>
     public static GesDocument Parse(string text) => Parse(text, GesDocumentLimits.Default);
 
+    /// <summary>Finds every error of GES document text, where <see cref="Parse(string)"/> ends at the first one (specs/Documents.md#all-errors).</summary>
+    /// <param name="text">The document text.</param>
+    /// <returns>The findings, none exactly when <see cref="Parse(string)"/> reads the text.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> contains an unpaired surrogate.</exception>
+    public static GesDocumentValidation Validate(string text) => Validate(text, GesDocumentLimits.Default);
+
+    internal static GesDocumentValidation Validate(string text, GesDocumentLimits limits)
+    {
+        if (text is null) throw new ArgumentNullException(nameof(text));
+        GesText.RequireValidUnicode(text, nameof(text));
+        var syntax = GesDocumentReader.ReadAll(text, maximumInputScalars: limits.Scalars, maximumItems: limits.Items);
+        var errors = new GesDocumentValidation.Collecting(syntax.Lines);
+        errors.Add(syntax.Diagnostics);
+        if (syntax.Root is { } root) errors.Add(GesDocumentReading.Errors(syntax.Lines, root, []));
+        return errors.Result();
+    }
+
     // Reads a document as the CLI does where it may be larger than an application's Parse takes.
     internal static GesDocument Parse(string text, GesDocumentLimits limits)
     {

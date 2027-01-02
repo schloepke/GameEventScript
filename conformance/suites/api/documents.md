@@ -3508,12 +3508,12 @@ documentApi:
 ### Expectation
 
 ```yaml
-gesBlock: "expect"
+gesBlock: expect
 document:
-  error:
-    code: "unquotedText"
-    line: 2
-    column: 4
+  error: {"code": "unquotedText", "line": 2, "column": 4}
+  errors:
+    - {"code": "document.limitExceeded", "line": 1, "column": 4, "endLine": 1, "endColumn": 9}
+    - {"code": "document.unquotedText", "line": 2, "column": 4, "endLine": 2, "endColumn": 8}
 ```
 
 ---
@@ -3536,12 +3536,11 @@ documentApi:
 ### Expectation
 
 ```yaml
-gesBlock: "expect"
+gesBlock: expect
 document:
-  error:
-    code: "invalidLiteral"
-    line: 1
-    column: 5
+  errors:
+    - {"code": "document.invalidLiteral", "line": 1, "column": 5, "endLine": 1, "endColumn": 11}
+    - {"code": "document.invalidLiteral", "line": 1, "column": 16, "endLine": 1, "endColumn": 23}
 ```
 
 ---

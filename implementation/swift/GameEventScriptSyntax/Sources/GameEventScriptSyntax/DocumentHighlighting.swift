@@ -3,7 +3,7 @@
 
 // Categorizes GES document text token by token, also after an error: keys and labels before their colon, the schema
 // header, typed forms with their message and parameter names, scalars and comments, block head words and braces, and in
-// a store file its header, imports, module blocks and references. The diagnostic and the block heads are the reader's.
+// a store file its header, imports, module blocks and references. The diagnostics and the block heads are the reader's.
 enum GesDocumentHighlighting {
     private enum Context {
         case container, form, messageForm, handlerForm, seriesForm, message, handler
@@ -13,7 +13,7 @@ enum GesDocumentHighlighting {
 
     static func highlight(_ text: String, _ spans: inout GesSpanBuilder, maximumInputScalars: Int, maximumItems: Int) -> [GesSpanBuilder.Diagnostic] {
         let bytes = spans.bytes
-        let store = GesDocumentReader.readStore(text, maximumInputScalars: maximumInputScalars, maximumItems: maximumItems)
+        let store = GesDocumentReader.readStoreAll(text, maximumInputScalars: maximumInputScalars, maximumItems: maximumItems)
         let isStore = store.isStore
         let document = isStore ? nil : documentSyntax(text, maximumInputScalars, maximumItems)
         let heads = Set(document?.blockHeads ?? store.blockHeads)
@@ -127,15 +127,16 @@ enum GesDocumentHighlighting {
             spans.add(start, position, kind)
         }
 
-        guard let diagnostic = document.map({ $0.diagnostic }) ?? store.diagnostic else { return [] }
-        return [GesSpanBuilder.Diagnostic(code: diagnostic.code, message: GesDocumentDiagnostic.explain(diagnostic.code, limitName: diagnostic.limitName, limitValue: diagnostic.limitValue), start: diagnostic.start, end: diagnostic.end)]
+        return (document?.diagnostics ?? store.diagnostics).map {
+            GesSpanBuilder.Diagnostic(code: $0.code, message: GesDocumentDiagnostic.explain($0.code, limitName: $0.limitName, limitValue: $0.limitValue), start: $0.start, end: $0.end)
+        }
     }
 
     // A document that is no store file, read with bare names and blocks when it names a schema: like a store file, it may
     // hold bare names and blocks, which only the schema check judges.
     private static func documentSyntax(_ text: String, _ maximumInputScalars: Int, _ maximumItems: Int) -> GesDocumentSyntax {
         let names = GesDocumentReader.readHeader(text) != .none
-        return GesDocumentReader.read(text, references: true, names: names, maximumInputScalars: maximumInputScalars, maximumItems: maximumItems)
+        return GesDocumentReader.readAll(text, references: true, names: names, maximumInputScalars: maximumInputScalars, maximumItems: maximumItems)
     }
 
     // A token of a store file outside every bracket that the store grammar owns: braces, `import` and `module`

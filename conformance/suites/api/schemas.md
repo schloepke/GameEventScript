@@ -19403,10 +19403,10 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.unquotedText"
-      line: 2
-      column: 8
+    error: {"code": "document.unquotedText", "line": 2, "column": 8}
+    errors:
+      - {"code": "document.missingField", "line": 1, "column": 1, "endLine": 1, "endColumn": 8}
+      - {"code": "document.unquotedText", "line": 2, "column": 8, "endLine": 2, "endColumn": 16}
 ```
 
 ---
@@ -34831,10 +34831,9 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.missingAnchor"
-      line: 3
-      column: 22
+    error: {"code": "document.missingAnchor", "line": 3, "column": 22}
+    errors:
+      - {"code": "document.missingField", "line": 3, "column": 11, "endLine": 3, "endColumn": 12}
 ```
 
 ---
@@ -36736,10 +36735,9 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.fieldType"
-      line: 3
-      column: 47
+    errors:
+      - {"code": "document.fieldType", "line": 3, "column": 47, "endLine": 3, "endColumn": 48}
+      - {"code": "document.fieldType", "line": 4, "column": 7, "endLine": 4, "endColumn": 8}
 ```
 
 ---
@@ -36765,10 +36763,9 @@ schemaApi:
 gesBlock: expect
 schema:
   document:
-    error:
-      code: "document.duplicateName"
-      line: 3
-      column: 45
+    errors:
+      - {"code": "document.duplicateName", "line": 3, "column": 45, "endLine": 3, "endColumn": 48}
+      - {"code": "document.fieldType", "line": 4, "column": 7, "endLine": 4, "endColumn": 8}
 ```
 
 ---

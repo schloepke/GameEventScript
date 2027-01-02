@@ -18,7 +18,7 @@ Usage:
   dotnet ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
 
 Commands:
-  check   Read GES documents and report the first error of each with its line and column.
+  check   Read GES documents and report every error with its line and column.
   format  Print a GES document in the recommended layout.
 
 Options:
@@ -192,7 +192,7 @@ types come from the schemas of --schema.
                         {
                             if (!documentSchemas.Check(path, source, header, limits)) failed++;
                         }
-                        else if (Read(path, source, limits) is null) failed++;
+                        else if (!Reads(path, source, limits)) failed++;
                     }
                     catch (DecoderFallbackException exception)
                     {
@@ -329,12 +329,12 @@ types come from the schemas of --schema.
         return states;
     }
 
-    // Reads one document and reports its error as `path(line,column): error code: message`.
-    private static GesDocument? Read(string path, string text, GesDocumentLimits limits)
+    // Reads one document and reports each error as `path(line,column): error code: message`.
+    private static bool Reads(string path, string text, GesDocumentLimits limits)
     {
-        var document = ToolDocuments.Read(text, limits, out var error);
-        if (error is { } found) Console.Error.WriteLine(ToolDocuments.Format(path, found));
-        return document;
+        var validation = GesDocument.Validate(text, limits);
+        ToolDocuments.Report(path, validation.Diagnostics);
+        return !validation.HasErrors;
     }
 
     private static int UsageError(string message)

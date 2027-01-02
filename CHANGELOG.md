@@ -74,6 +74,13 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `headers` steps in build files (specs/Build.md#headers-steps): `ges build` checks that files hold the lines of a header, such as a license, once each
   and in order within the first lines. Each file that does not is reported as `build.missingHeader`, and the step fails. `tracked: true` checks only the
   files that git tracks, without starting a program that the repository configures. The step changes no file.
+- All errors of a GES document at once: behind a value, key, bracket or text that cannot be read, reading goes on, and every field, List
+  element, Map entry and entry of a store is checked alone (specs/Documents.md#all-errors). What only follows from another error is left
+  out. `ges document check`, the `documents` and `export` steps of `ges build`, build files and the console's `:show` print all of them, one line each, at most 100 of a file and a
+  line with the number of the rest. `GesDocument.Validate(text)` and `GesSchemaSet.ValidateDocument(text, parameters)` (Swift `validate(_:)`,
+  `validateDocument(_:parameters:)`) give them as a `GesDocumentValidation` with `Diagnostics` and `HasErrors`, without an exception;
+  `GesStoreException.Diagnostics` holds all errors of all files, and the highlighter marks all reading errors. `GesDiagnostic` has the new phase
+  `Document`. Reading and checking a document at run time still ends with its first error and costs what it did.
 - All errors of all schema files at once: after a broken field, route, argument or declaration, reading goes on with the next one
   (specs/Schemas.md#reading-on-after-a-syntax-error), and every rule is checked for each part of a declaration (specs/Schemas.md#parts-of-a-declaration). What only follows
   from another error is left out (specs/Schemas.md#hidden-errors). `GesSchemaSet.Validate(sources)` and `Validate(baseSet, sources)` (Swift
@@ -355,6 +362,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `GesHandleAccess` moves from Runtime to the Syntax module in the same way, and in Swift `GesMessageSignature` too, where it stands in C# already.
 
 ### Fixed
+- Swift reports an error of a field inside a nested explicit form of a document at that form, as C# does: in `:Record('U', :Map([a: 9]))` at the
+  `:Map`, no longer at the `:Record`.
 - A compilation of several sources reports the errors of every source, in the order of the sources, instead of the syntax errors of the first
   broken one alone (specs/Diagnostics.md#compiler-diagnostic-collection).
 - A constructor of an external type with labels no constructor of the type has, such as `:Box(lower: a, size: b)`, is

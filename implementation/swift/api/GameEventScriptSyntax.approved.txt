@@ -191,6 +191,7 @@ symbol {"access":"public","declaration":"case dependent","kind":"swift.enum.case
 symbol {"access":"public","declaration":"case dice","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.dice"}
 symbol {"access":"public","declaration":"case disc","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.disc"}
 symbol {"access":"public","declaration":"case displayPoint","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.displayPoint"}
+symbol {"access":"public","declaration":"case document","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesDiagnosticPhase.document"}
 symbol {"access":"public","declaration":"case duplicateArgumentName","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesMessageError.duplicateArgumentName"}
 symbol {"access":"public","declaration":"case duration","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesSchemaTypeKind.duration"}
 symbol {"access":"public","declaration":"case em","kind":"swift.enum.case","path":"GameEventScriptSyntax.GesQuantityUnit.em"}

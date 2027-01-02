@@ -426,7 +426,8 @@ public sealed class GameEventScriptDocumentCommandTests
         Assert.AreEqual(Lines("bad.gesd(3,15): error store.unknownReference: @chassis.rover.basik names no entry. Did you mean @chassis.rover.basic?"), invalid.StandardError);
         var alone = Run("document", "check", "bot.gesd", "--schema", "units.gess");
         Assert.AreEqual(1, alone.ExitCode);
-        Assert.AreEqual(Lines("bot.gesd(3,15): error document.invalidHandle: This is not a handle, or a handle key has a version."), alone.StandardError);
+        Assert.AreEqual(Lines("bot.gesd(3,15): error document.invalidHandle: This is not a handle, or a handle key has a version.",
+            "bot.gesd(3,53): error document.invalidHandle: This is not a handle, or a handle key has a version."), alone.StandardError);
         Write("units.gesd", ":Store(@Unit)\nscout: [name: 3]\n");
         var broken = Run("document", "check", "bad.gesd", "units.gesd", "--schema", "units.gess");
         Assert.AreEqual(1, broken.ExitCode);

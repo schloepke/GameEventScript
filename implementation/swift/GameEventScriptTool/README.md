@@ -136,8 +136,8 @@ stderr. TypeScript wire code for a network whose client owns stores prints `sche
 to stderr, since the TypeScript client answers those stores as an owner without objects. Both keep the exit code 0, and
 the C# CLI prints the same text.
 
-`document check` reads GES documents and reports the first error of each as
-`path(line,column): error document.code: message`, and with `--schema <file.gess>`
+`document check` reads GES documents and reports [every error](../../../specs/Documents.md#all-errors) of each as
+`path(line,column): error document.code: message` (*Since: Unreleased*; before, the first), and with `--schema <file.gess>`
 also checks each document against the schema its header names. Store files (`:Store(@Type, ...)` headers, with
 `--schema` or `--program`) are read together as the roots of one store read, of every type their headers name or only of
 the types of `--store @Type` (repeatable), where a line `path(line,column): note: The entry is declared here.` follows an

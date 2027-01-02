@@ -13,6 +13,8 @@ struct GesDocumentReading {
     // The value a schema check gave each bare name, and the record it gave each block, by its offset
     // (specs/Documents.md#type-directed-names).
     private var names: [Int: GesDocumentNode] = [:]
+    // The values of the forms inside the one that a search for all errors constructs, by the offset of the form.
+    private var forms: [Int: GesValue] = [:]
 
     // What keeps an explicit form from constructing, at its offset.
     private struct Failure: Error {
@@ -43,6 +45,59 @@ struct GesDocumentReading {
     /// Finds what building the value of a Map node of document entries would report.
     static func validate(_ syntax: GesDocumentSyntax, _ node: GesDocumentNode) throws {
         try located(syntax) { reading in try reading.validate(node) }
+    }
+
+    /// Finds everything that building the value of the entries would report, in reading order. A form with an error, or with a part
+    /// that could not be read, is added to `unknown` by its offset; only a Record or failure stays one that a check can look into.
+    static func errors(_ syntax: GesDocumentSyntax, _ root: GesDocumentNode, unknown: inout Set<Int>) -> [GesDocumentDiagnostic] {
+        var reading = Self()
+        var errors: [GesDocumentDiagnostic] = []
+        _ = reading.collect(root, syntax.bytes, &errors, &unknown)
+        return errors
+    }
+
+    // Constructs each form of a value whose arguments hold, and returns whether the whole value does. A limit ends it.
+    private mutating func collect(_ node: GesDocumentNode, _ bytes: [UInt8], _ errors: inout [GesDocumentDiagnostic], _ unknown: inout Set<Int>) -> Bool {
+        let parts: [GesDocumentNode]
+        switch node {
+        // A reference is left where an unreadable header hides what the document is.
+        case .error, .reference: return false
+        case .list(let items, _): parts = items
+        case .map(_, let values, _, _, _): parts = values
+        case .form(_, _, let arguments, _, _), .message(_, _, let arguments, _): parts = arguments
+        case .block(let block): parts = (block.positional.map { [$0] } ?? []) + block.values + (block.body.map { [$0] } ?? [])
+        default: return true
+        }
+        var holds = true
+        for part in parts where !collect(part, bytes, &errors, &unknown) { holds = false }
+        let offset: Int
+        var type = ""
+        switch node {
+        case .form(let name, _, _, let start, _): (type, offset) = (name, start)
+        case .message(_, _, _, let start): offset = start
+        default: return holds
+        }
+        if errors.last?.limitName != nil { return holds }
+        if holds {
+            do {
+                let value = try value(node)
+                if !type.isEmpty { forms[offset] = value }
+                return true
+            } catch {
+                // Building throws nothing else for a document that could be read.
+                let failure = error as! Failure
+                let end = GesDocumentLines.tokenEnd(bytes, failure.offset)
+                if let limit = failure.limit {
+                    errors.append(GesDocumentDiagnostic(GesDocumentDiagnostic.limitExceeded, failure.offset, end, limitName: "MaxRangeItems", limitValue: limit))
+                } else {
+                    errors.append(GesDocumentDiagnostic(GesDocumentDiagnostic.invalidLiteral, failure.offset, end))
+                }
+            }
+        } else if type == "record" || type == "failure" {
+            return false
+        }
+        unknown.insert(offset)
+        return false
     }
 
     private static func require(_ syntax: GesDocumentSyntax) throws {
@@ -138,7 +193,9 @@ struct GesDocumentReading {
         case .list(let items, _): return .list(try values(items))
         case .map(let keys, let items, _, _, let handleKeys): return try map(keys, items, handleKeys)
         case .handle(let text, _, _): return (try? GesHandle(parsing: text)).map { .handle($0) } ?? .nothing
-        case .form(let type, let labels, let arguments, let offset, _): return try form(type, labels, arguments, offset)
+        case .form(let type, let labels, let arguments, let offset, _):
+            if !forms.isEmpty, let constructed = forms[offset] { return constructed }
+            return try form(type, labels, arguments, offset)
         case .message(let name, let labels, let arguments, _): return try message(name, labels, arguments)
         case .handler(let name, let labels): return (try? .handler(GesMessageSignature(name: name, parameters: labels))) ?? .nothing
         case .typeValue(let reference): return (try? GesTypeReference(parsing: reference)).map { .type($0) } ?? .nothing
@@ -147,6 +204,7 @@ struct GesDocumentReading {
         case .name(_, _, _, _, let offset): return try names[offset].map { try value($0) } ?? .nothing
         // A store replaces every reference by its handle before a value is built.
         case .reference: preconditionFailure("A reference node has no value.")
+        case .error: preconditionFailure("A part that could not be read has no value.")
         case .block(let block): return try self.block(block)
         }
     }

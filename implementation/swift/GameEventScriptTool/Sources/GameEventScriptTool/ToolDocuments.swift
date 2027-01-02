@@ -14,12 +14,12 @@ enum ToolDocuments {
         let message: String
     }
 
-    // The document, or nil with the error of reading it; other errors propagate.
-    static func read(_ text: String, _ limits: GesDocumentLimits) throws -> (GesDocument?, Failure?) {
-        do {
-            return (try GesDocument(parsing: text, limits: limits), nil)
-        } catch let error as GesDocumentError {
-            return (nil, failure(error))
+    // Reports each finding as `path(line,column): error code: message`, or without a place for the document as a whole.
+    static func report(_ path: String, _ diagnostics: [GesDiagnostic], _ io: ToolIO) {
+        for error in diagnostics {
+            let source = error.sourceLocation?.sourceName ?? ""
+            let place = error.sourceLocation?.line.map { "\(source.isEmpty ? path : source)(\($0),\(error.sourceLocation?.column ?? 0))" } ?? path
+            io.line("\(place): error \(error.code): \(error.message)", toError: true)
         }
     }
 
@@ -30,18 +30,6 @@ enum ToolDocuments {
             return (try GesDocument.format(text, format: GesDocumentFormat(), limits: .stores), nil)
         } catch let error as GesDocumentError {
             return (nil, failure(error))
-        }
-    }
-
-    // Checks a document whose header names a built-in schema against it (specs/Build.md#built-in-schemas): nil when the
-    // header names none, so the document is only read, else the first error or none.
-    static func checkBuiltin(_ text: String, _ limits: GesDocumentLimits) throws -> Failure?? {
-        guard case .type(let name) = ToolDocumentSchemas.header(text), let provider = try ToolBuiltinSchemas.find(name) else { return nil }
-        do {
-            try provider.set.checkDocument(text, parameters: nil, limits: limits)
-            return .some(nil)
-        } catch let error as GesSchemaError {
-            return Failure(line: max(1, error.line), column: max(1, error.column), code: error.code, message: error.message)
         }
     }
 
@@ -175,8 +163,11 @@ extension Tool {
                     deferred.append((path, text, name))
                 } else if let header, try documentSchemas.checks(header) {
                     if !documentSchemas.check(path, text, header, limits, io) { failed += 1 }
-                } else if try readDocument(path, text, limits) == nil {
-                    failed += 1
+                } else {
+                    // Each error as `path(line,column): error code: message`.
+                    let validation = GesDocument.validate(text, limits: limits)
+                    ToolDocuments.report(path, validation.diagnostics, io)
+                    if validation.hasErrors { failed += 1 }
                 }
             }
             guard storeTypes.isEmpty || !stores.isEmpty else { throw ToolError.usage("--store needs a store file.") }
@@ -234,13 +225,6 @@ extension Tool {
             }
         }
         return states
-    }
-
-    // Reads one document and reports its error as `path(line,column): error code: message`.
-    private func readDocument(_ path: String, _ text: String, _ limits: GesDocumentLimits) throws -> GesDocument? {
-        let (document, failure) = try ToolDocuments.read(text, limits)
-        if let failure { io.line(ToolDocuments.format(path, failure), toError: true) }
-        return document
     }
 }
 
@@ -333,12 +317,13 @@ final class ToolDocumentSchemas {
         }
     }
 
-    // Checks a document with a schema header against that schema and reports the first error, a reading error included; a
+    // Checks a document with a schema header against that schema and reports every error, reading errors included; a
     // document without a header has nothing to check against.
     func check(_ path: String, _ text: String, _ header: GesDocumentSchemaSyntax, _ limits: GesDocumentLimits, _ io: ToolIO) -> Bool {
         run(path, header, io) { set in
-            try set.checkDocument(text, parameters: set === self.set || fileSets.values.contains { $0 === set } ? parameters : nil, limits: limits)
-            return ""
+            let validation = set.validateDocument(text, parameters: set === self.set || fileSets.values.contains { $0 === set } ? parameters : nil, limits: limits)
+            ToolDocuments.report(path, validation.diagnostics, io)
+            return validation.hasErrors ? nil : ""
         } != nil
     }
 
@@ -349,7 +334,7 @@ final class ToolDocumentSchemas {
     }
 
     // Runs an action on the set the header names and reports its schema error; nil when it fails.
-    private func run(_ path: String, _ header: GesDocumentSchemaSyntax, _ io: ToolIO, _ action: (GesSchemaSet) throws -> String) -> String? {
+    private func run(_ path: String, _ header: GesDocumentSchemaSyntax, _ io: ToolIO, _ action: (GesSchemaSet) throws -> String?) -> String? {
         do {
             switch header {
             case .none:
@@ -367,11 +352,7 @@ final class ToolDocumentSchemas {
                 return try action(set)
             }
         } catch let error as GesSchemaError {
-            for value in error.diagnostics {
-                let source = value.sourceLocation?.sourceName ?? ""
-                let place = value.sourceLocation?.line.map { "\(source.isEmpty ? path : source)(\($0),\(value.sourceLocation?.column ?? 0))" } ?? path
-                io.line("\(place): error \(value.code): \(value.message)", toError: true)
-            }
+            ToolDocuments.report(path, error.diagnostics, io)
             return nil
         } catch {
             io.report(error)

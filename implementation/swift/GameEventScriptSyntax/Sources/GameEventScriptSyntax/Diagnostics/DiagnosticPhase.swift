@@ -17,4 +17,6 @@ public enum GesDiagnosticPhase: Int, Sendable {
     case runtime = 6
     /// Reading, validating or binding schema sources, or checking a document against them; most codes begin with `schema.`.
     case schema = 7
+    /// Reading a GES document; codes begin with `document.`.
+    case document = 8
 }

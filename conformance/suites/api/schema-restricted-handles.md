@@ -643,7 +643,7 @@ schemaApi: {"sources": ["handle @View of :View with id :Text max 16\nhandle @Rou
 
 ```yaml
 gesBlock: expect
-schema: {"store": {"errors": [{"code": "document.unknownField", "location": {"root": "content", "path": "views.gesd", "line": 2, "column": 32}, "fieldPath": "slots[].required"}, {"code": "document.invalidEntry", "location": {"root": "content", "path": "views.gesd", "line": 3, "column": 26}, "fieldPath": "body.children[]", "other": {"root": "components", "path": "Components.gesd", "line": 2, "column": 1}}]}}
+schema: {"store": {"errors": [{"code": "document.unknownField", "location": {"root": "content", "path": "views.gesd", "line": 2, "column": 32}, "fieldPath": "slots[].required"}, {"code": "document.invalidEntry", "location": {"root": "content", "path": "views.gesd", "line": 2, "column": 62}, "fieldPath": "body.children[]", "other": {"root": "components", "path": "Components.gesd", "line": 2, "column": 1}}, {"code": "document.invalidEntry", "location": {"root": "content", "path": "views.gesd", "line": 3, "column": 26}, "fieldPath": "body.children[]", "other": {"root": "components", "path": "Components.gesd", "line": 2, "column": 1}}]}}
 ```
 
 ---

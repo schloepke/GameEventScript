@@ -11,19 +11,13 @@ internal static class ToolDocuments
 {
     internal readonly record struct Error(int Line, int Column, string Code, string Message);
 
-    // The document, or null with the error of reading it.
-    internal static GesDocument? Read(string text, GesDocumentLimits limits, out Error? error)
+    // Reports each finding as `path(line,column): error code: message`, or without a place for the document as a whole.
+    internal static void Report(string path, IEnumerable<GesDiagnostic> diagnostics)
     {
-        error = null;
-        try
+        foreach (var error in diagnostics)
         {
-            return GesDocument.Parse(text, limits);
-        }
-        catch (GesDocumentException exception)
-        {
-            var message = GesDocumentDiagnostic.Explain(exception.Code, exception.LimitName, exception.Limit ?? 0);
-            error = new Error(exception.Line, exception.Column, exception.Code, message);
-            return null;
+            var place = error.SourceLocation is { Line: { } line, Column: { } column } location ? $"{(location.SourceName.Length == 0 ? path : location.SourceName)}({line},{column})" : path;
+            Console.Error.WriteLine($"{place}: error {error.Code}: {error.Message}");
         }
     }
 

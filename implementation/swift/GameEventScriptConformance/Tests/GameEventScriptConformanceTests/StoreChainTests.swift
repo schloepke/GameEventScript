@@ -34,6 +34,21 @@ final class StoreChainTests: XCTestCase {
         }
     }
 
+    // Values are built by recursion over the nodes, one level of a document per call (MaxLiteralDepth).
+    func testTheDeepestDocumentIsReadOnASmallStack() throws {
+        try Self.onSmallStack {
+            for (open, close) in [("[", "]"), ("[a: ", "]"), (":List([", "])"), (":Map([a: ", "])"), (":Message(Move(a: ", "))"), (":Record('R', [a: ", "])")] {
+                var depth = 1
+                while depth < 70, let document = try? GesDocument(parsing: "a: " + String(repeating: open, count: depth) + "1" + String(repeating: close, count: depth)) {
+                    XCTAssertNotNil(document.value.asMap)
+                    depth += 1
+                }
+                XCTAssertGreaterThan(depth, 30, open)
+                XCTAssertLessThan(depth, 70, open)
+            }
+        }
+    }
+
     func testAHostLoadsTheLongestPinChain() throws {
         try Self.onSmallStack {
             let type = try Self.linkType()

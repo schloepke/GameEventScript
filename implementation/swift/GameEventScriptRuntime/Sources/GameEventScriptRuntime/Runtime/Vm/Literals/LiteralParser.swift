@@ -120,9 +120,9 @@ struct GesLiteralParser {
         return GesTextNumberCast.read(token, percentage: token.hasSuffix("%"), allowGrouping: false)
     }
 
-    private mutating func node(_ type: String, _ labels: [String], _ arguments: [GesValue], _ constructor: GesBindingSegment.Entry? = nil, offset: Int = 0) -> GesValue {
+    private mutating func node(_ type: String, _ labels: [String], _ arguments: [GesValue], _ constructor: GesBindingSegment.Entry? = nil) -> GesValue {
         let index = nodes.count
-        nodes.append(.init(type: type, labels: labels, arguments: arguments, constructor: constructor, offset: offset))
+        nodes.append(.init(type: type, labels: labels, arguments: arguments, constructor: constructor))
         return .record(typeName: "@literal", entries: [.init(key: "id", value: .integer(Int64(index)))])
     }
 
@@ -144,17 +144,16 @@ struct GesLiteralParser {
     }
 
     private mutating func typed(depth: Int) -> GesValue? {
-        let formStart = position
         if depth >= 64 { return setLimit("MaxLiteralDepth") }
-        guard let head = typedHead(formStart) else { return nil }
+        guard let head = typedHead() else { return nil }
         if head.constructor == nil && head.type == "type" { return typeValueForm() }
         if head.constructor == nil && head.type == "handlerSet" { return handlerSetForm() }
         switch head.form {
-        case .data: return typedArguments(depth: depth + 1, head, formStart: formStart)
+        case .data: return typedArguments(depth: depth + 1, head)
         case .handler: return handlerForm()
         case .message:
-            guard let message = messageArguments(depth: depth + 1, formStart: formStart) else { return nil }
-            return messageEnd(depth: depth + 1, message, formStart: formStart)
+            guard let message = messageArguments(depth: depth + 1) else { return nil }
+            return messageEnd(depth: depth + 1, message)
         }
     }
 
@@ -165,7 +164,7 @@ struct GesLiteralParser {
         return consume(41) ? .type(GesTypeReference.fromParts(reference)) : nil
     }
 
-    private mutating func typedHead(_ formStart: Int) -> TypedHead? {
+    private mutating func typedHead() -> TypedHead? {
         position += 1
         guard let name = name(), GesNames.type(name) else { return nil }
         let type = GesLiteralForms.formName(name)
@@ -183,7 +182,7 @@ struct GesLiteralParser {
         return TypedHead(type: type, constructor: constructor, form: form)
     }
 
-    private mutating func typedArguments(depth: Int, _ head: TypedHead, formStart: Int) -> GesValue? {
+    private mutating func typedArguments(depth: Int, _ head: TypedHead) -> GesValue? {
         var labels: [String] = []
         // Labels are checked through a set: a form may hold up to the literal item limit of them.
         var seen: Set<String> = []
@@ -207,7 +206,7 @@ struct GesLiteralParser {
             }
             if position == 0 || bytes[position - 1] != 41 { return nil }
         }
-        return typedNode(head, labels, args, formStart: formStart)
+        return typedNode(head, labels, args)
     }
 
     // An optional `label:` before a constructor or Message argument: "_" when unlabeled, nil after a failure.
@@ -237,13 +236,13 @@ struct GesLiteralParser {
         return nil
     }
 
-    private mutating func typedNode(_ head: TypedHead, _ labels: [String], _ args: [GesValue], formStart: Int) -> GesValue? {
+    private mutating func typedNode(_ head: TypedHead, _ labels: [String], _ args: [GesValue]) -> GesValue? {
         if head.constructor == nil && GesLiteralForms.positions(head.type, labels) == nil { return nil }
         if let constructor = head.constructor, let state {
             let allowed = constructor.argumentNames.map(state.text)
             if labels.filter({ $0 == "_" }).count > allowed.filter({ $0 == "_" }).count || labels.contains(where: { $0 != "_" && !allowed.contains($0) }) { return nil }
         }
-        return node(head.type, labels, args, head.constructor, offset: formStart)
+        return node(head.type, labels, args, head.constructor)
     }
 
     // The message name and opening parenthesis inside `:Handler(` or `:Message(`.
@@ -299,7 +298,7 @@ struct GesLiteralParser {
     }
 
     // The `Name(arguments)` of a Message form, before optional tags.
-    private mutating func messageArguments(depth: Int, formStart: Int) -> GesValue? {
+    private mutating func messageArguments(depth: Int) -> GesValue? {
         guard let name = messageHead() else { return nil }
         var labels: [String] = []
         // Labels are checked through a set: a form may hold up to the literal item limit of them.
@@ -317,11 +316,11 @@ struct GesLiteralParser {
                 if next > 0 { break }
             }
         }
-        return node("@message:" + name, labels, args, offset: formStart)
+        return node("@message:" + name, labels, args)
     }
 
     // Optional `with` tags and the closing parenthesis of a Message form.
-    private mutating func messageEnd(depth: Int, _ message: GesValue, formStart: Int) -> GesValue? {
+    private mutating func messageEnd(depth: Int, _ message: GesValue) -> GesValue? {
         whitespace()
         if !starts("with") { return closeMessage(message) }
         position += 4
@@ -331,11 +330,11 @@ struct GesLiteralParser {
             tags.append(tag)
             whitespace()
         } while consume(44)
-        return closeMessage(taggedMessage(message, tags, formStart: formStart))
+        return closeMessage(taggedMessage(message, tags))
     }
 
-    private mutating func taggedMessage(_ message: GesValue, _ tags: [GesValue], formStart: Int) -> GesValue {
-        node("message", ["_", "tags"], [message, .list(tags)], offset: formStart)
+    private mutating func taggedMessage(_ message: GesValue, _ tags: [GesValue]) -> GesValue {
+        node("message", ["_", "tags"], [message, .list(tags)])
     }
 
     private mutating func closeMessage(_ result: GesValue) -> GesValue? {

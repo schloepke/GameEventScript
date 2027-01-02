@@ -15,10 +15,13 @@ enum GesSchemaBlocks {
         let detail: String
     }
 
-    // The field of a schema's block form that holds the part, or nil.
-    static func field(_ schema: GesResolvedDeclaration, _ part: GesSchemaBlockPart) -> GesResolvedField? {
-        schema.fields.first { $0.block == part }
+    // The place of the field of a schema's block form that holds the part, or nil.
+    static func field(_ fields: [GesResolvedField], _ part: GesSchemaBlockPart) -> Int? {
+        for index in fields.indices where fields[index].block == part { return index }
+        return nil
     }
+
+    static func field(_ schema: GesResolvedDeclaration, _ part: GesSchemaBlockPart) -> GesResolvedField? { field(schema.fields, part).map { schema.fields[$0] } }
 
     // The block-form alternative a block with the head stands for: the one whose head words hold the head, else the only
     // block-form alternative; nil when no alternative or several others have a block form. `forms` counts them.
@@ -38,29 +41,30 @@ enum GesSchemaBlocks {
     // as a tag, the value field the positional value, the body field the body's List; labels name the other fields. Keys
     // keep the offsets of their parts: the word at the head, the value at the positional value, the body at its `{`.
     static func record(_ head: String, _ block: GesDocumentNode.Block?, offset: Int, _ schema: GesResolvedDeclaration) throws(Failure) -> GesDocumentNode {
-        let word = field(schema, .word)!
+        let fields = schema.fields
+        let word = fields[field(fields, .word)!].name
         guard schema.headWords!.contains(head) else { throw Failure(code: GesSchemaRules.unknownName, offset: offset, detail: ":\(schema.name) has no block '\(head)'") }
-        var keys = [word.name]
+        var keys = [word]
         var values: [GesDocumentNode] = [.tag(head)]
         var keyOffsets = [offset]
         var valueOffsets = [offset]
         if let block {
-            let valueField = field(schema, .value)
-            let bodyField = field(schema, .body)
+            let valueField = field(fields, .value).map { fields[$0].name }
+            let bodyField = field(fields, .body).map { fields[$0].name }
             if let positional = block.positional {
                 guard let valueField else {
                     throw Failure(code: invalidBlock, offset: block.positionalOffset, detail: ":\(schema.name) has no field marked 'block value', so a block '\(head)' takes no positional value")
                 }
-                keys.append(valueField.name)
+                keys.append(valueField)
                 values.append(positional)
                 keyOffsets.append(block.positionalOffset)
                 valueOffsets.append(block.positionalOffset)
             }
             for (index, label) in block.labels.enumerated() {
-                if label == word.name {
+                if label == word {
                     throw Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.labelOffsets[index], detail: "the head word '\(head)' gives '\(label)' already")
                 }
-                if block.positional != nil && label == valueField?.name {
+                if block.positional != nil && label == valueField {
                     throw Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.labelOffsets[index], detail: "the positional value gives '\(label)' already")
                 }
                 keys.append(label)
@@ -72,10 +76,10 @@ enum GesSchemaBlocks {
                 guard let bodyField else {
                     throw Failure(code: invalidBlock, offset: block.open, detail: ":\(schema.name) has no field marked 'block body', so a block '\(head)' takes no body")
                 }
-                if block.labels.contains(bodyField.name) {
-                    throw Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.open, detail: "the label '\(bodyField.name)' gives the body already")
+                if block.labels.contains(bodyField) {
+                    throw Failure(code: GesDocumentDiagnostic.duplicateKey, offset: block.open, detail: "the label '\(bodyField)' gives the body already")
                 }
-                keys.append(bodyField.name)
+                keys.append(bodyField)
                 values.append(body)
                 keyOffsets.append(block.open)
                 valueOffsets.append(block.open)
@@ -91,8 +95,8 @@ enum GesSchemaBlocks {
         var result: [GesResolvedType] = []
         for type in types {
             guard type.kind == .reference, let schema = type.reference, let words = schema.headWords, words.contains(head) else { continue }
-            let field = part == .none ? schema.fields.first { $0.name == label } : field(schema, part)
-            if let field { result.append(contentsOf: field.alternatives) }
+            let fields = schema.fields
+            if let field = part == .none ? GesSchemaRules.index(of: label, in: fields) : field(fields, part) { result.append(contentsOf: fields[field].alternatives) }
         }
         return result
     }

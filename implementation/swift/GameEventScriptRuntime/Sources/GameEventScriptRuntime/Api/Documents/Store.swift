@@ -858,7 +858,7 @@ public final class GesStore: GesHandleResolver {
         // The files of the import chain being read, the root file first.
         private var open: [OpenFile] = []
         private var pendingEntries: [Pending] = []
-        private let orders = GesSchemaDocumentCheck.Orders()
+        private let facts = GesSchemaDocumentCheck.SchemaFacts()
 
         init(types: [GesHandleType], fetch: @escaping Fetch, dependencies: [String: GesStore], limits: GesDocumentLimits, states: GesInternalStates? = nil, missingRoots: Bool = false) {
             self.limits = limits
@@ -1516,14 +1516,20 @@ public final class GesStore: GesHandleResolver {
             if type.isInternal { return checkInternal(pending, syntax, root) }
             let declaration = type.resolved.state!
             do {
-                var value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
-                let (failure, chosen, names, entries) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart, orders: orders)
+                // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
+                let hasNames = GesDocumentNode.firstName(root) != nil
+                var value = GesValue.nothing
+                if hasNames {
+                    try GesDocumentReading.validate(syntax, root)
+                } else {
+                    value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName)
+                }
+                let (failure, chosen, names, entries) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: type.names, rootStart: pending.valueStart, facts: facts)
                 if let failure {
                     reportError(file, failure)
                     return false
                 }
-                // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
-                if GesDocumentNode.firstName(root) != nil { value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName, names: names) }
+                if hasNames { value = try GesDocumentReading.entries(syntax, root, recordType: type.stateName, names: names) }
                 let state = try GesSchemaValues.normalizeState(declaration, GesSchemaValues.documentShapes(declaration, value, chosen: chosen), type.declarations, chosen: chosen)
                 pending.names = entries.map { ($0, syntax) }
                 if pending.alone {

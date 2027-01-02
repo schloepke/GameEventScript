@@ -11,6 +11,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 ## Unreleased
 
 ### Performance
+- Reading and checking store and schema documents (`GesStore.Read`, `GesSchemaDocument.Read`, `CheckDocument`, `ges document check`)
+  takes about a quarter of the time in C#, with a fifth of the memory and without an exception inside for a valid document, and less
+  than half the time in Swift, measured with seven nested documents of 207 KB. Hosts gain where they check and normalize a whole
+  state. Values and errors are unchanged.
 - Swift writes store frames and queues messages without a run-time exclusivity check per access and copies Text ids at once: a
   written entry costs about a sixth, a queued message likewise. An owner's push of few changed entries to many connections
   takes less time; bytes and behavior are unchanged.

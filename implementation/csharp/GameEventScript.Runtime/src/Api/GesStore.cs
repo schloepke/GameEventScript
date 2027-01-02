@@ -867,7 +867,7 @@ public sealed partial class GesStore : IGesHandleResolver
         // The files of the import chain being read, the root file first.
         private readonly List<OpenFile> _open = [];
         private readonly List<Pending> _pending = [];
-        private readonly GesSchemaDocumentCheck.Orders _orders = new();
+        private readonly GesSchemaDocumentCheck.SchemaFacts _facts = new();
 
         // Builds the states of internal types; only the host reads them (GameEventScriptHost.LoadStores).
         private readonly GesInternalStates? _states;
@@ -1337,7 +1337,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 // A block's parts have the types of the fields they fill in the block-form schemas its head names.
                 if (node.Positional is { } positional) Collect(pending, positional, GesSchemaBlocks.PartTypes(types, node.Name, GesSchemaBlockPart.Value, ""));
                 for (var index = 0; index < node.Children.Length; index++)
-                    Collect(pending, node.Children[index], GesSchemaBlocks.PartTypes(types, node.Name, GesSchemaBlockPart.None, node.Labels[index]));
+                    if (MayRefer(node.Children[index])) Collect(pending, node.Children[index], GesSchemaBlocks.PartTypes(types, node.Name, GesSchemaBlockPart.None, node.Labels[index]));
                 if (node.Body is { } body) Collect(pending, body, GesSchemaBlocks.PartTypes(types, node.Name, GesSchemaBlockPart.Body, ""));
                 return;
             }
@@ -1356,9 +1356,13 @@ public sealed partial class GesStore : IGesHandleResolver
                     else ResolveHandle(pending, node, index, label, offset, false);
                 }
 
-                Collect(pending, node.Children[index], ChildTypes(node, index, types, record));
+                if (MayRefer(node.Children[index])) Collect(pending, node.Children[index], ChildTypes(node, index, types, record));
             }
         }
+
+        // Whether a value is a reference or handle or has parts that may be one, so that its types are worth finding.
+        private static bool MayRefer(GesDocumentNode node)
+            => node.Children.Length > 0 || node.Kind is GesDocumentNodeKind.Reference or GesDocumentNodeKind.Handle or GesDocumentNodeKind.Block;
 
         // The schema types a child of a value may have: a field of a record, the value of a handle Map, a List element, the
         // fields of a record form. A form that builds another value and a Map without declared values give none.
@@ -1371,7 +1375,7 @@ public sealed partial class GesStore : IGesHandleResolver
                 {
                     case GesDocumentNodeKind.Map when type.Kind == GesSchemaTypeKind.Reference:
                         var label = node.Labels[index];
-                        if (Array.Find(type.Reference!.Fields, field => field.Name == label) is { } field) result.AddRange(field.Alternatives);
+                        if (GesSchemaRules.Field(type.Reference!.Fields, label) is { } field) result.AddRange(field.Alternatives);
                         break;
                     case GesDocumentNodeKind.Map when type is { Kind: GesSchemaTypeKind.Map, Handle: not null, Element: { } values } && node.IsHandleKey(index):
                         result.AddRange(values);
@@ -1634,22 +1638,24 @@ public sealed partial class GesStore : IGesHandleResolver
                 typeNames[reference] = name;
             }
 
-            var root = Replace(pending.Value, replacements, keys, typeNames);
+            var root = replacements.Count + keys.Count + typeNames.Count == 0 ? pending.Value : Replace(pending.Value, replacements, keys, typeNames);
             var lines = pending.ValueFile.Lines!;
             if (type.IsInternal) return CheckInternal(pending, lines, root);
             var declaration = type.Resolved.State!;
             try
             {
-                var value = GesDocumentReading.Entries(lines, root, type.StateName);
-                if (GesSchemaDocumentCheck.Failing(lines, root, declaration, null, out var chosen, out var names, pending.Value.Start, _orders) is { } failure)
+                // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
+                var hasNames = GesDocumentNode.FirstName(root) is not null;
+                GesValue value = default;
+                if (hasNames) GesDocumentReading.Validate(lines, root);
+                else value = GesDocumentReading.Entries(lines, root, type.StateName);
+                if (GesSchemaDocumentCheck.Failing(lines, root, declaration, null, out var chosen, out var names, pending.Value.Start, _facts) is { } failure)
                 {
                     ReportException(pending.ValueFile, failure);
                     return false;
                 }
 
-                // Bare names have their values once the check gave them (specs/Documents.md#type-directed-names).
-                if (GesDocumentNode.FirstName(root) is not null) value = GesDocumentReading.Entries(lines, root, type.StateName);
-
+                if (hasNames) value = GesDocumentReading.Entries(lines, root, type.StateName);
                 var state = GesSchemaValues.NormalizeState(declaration, GesSchemaValues.DocumentShapes(declaration, value, chosen), type.Declarations, chosen);
                 pending.Names = names;
                 if (pending.Alone)

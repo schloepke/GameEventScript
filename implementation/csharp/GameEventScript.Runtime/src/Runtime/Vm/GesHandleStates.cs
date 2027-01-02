@@ -468,7 +468,10 @@ internal static class GesHandleStates
         try
         {
             var syntax = GesDocumentReader.Read(text, names: true);
-            var value = GesDocumentReading.Read(syntax, out _);
+            // Bare names have their values once the check gave them.
+            GesValue value = default;
+            if (syntax.HasNames) GesDocumentReading.Validate(syntax);
+            else value = GesDocumentReading.Read(syntax, out _);
             var named = syntax.Schema == GesDocumentSchemaSyntax.Type ? syntax.SchemaName : null;
             if (AnswerDeclaration(type, projection, named) is not { } declaration)
                 throw Fault(GesDiagnosticCodes.RuntimeInvalidHandleState, $"The state document of {symbol} does not name {Expected(type, projection)}.", symbol);

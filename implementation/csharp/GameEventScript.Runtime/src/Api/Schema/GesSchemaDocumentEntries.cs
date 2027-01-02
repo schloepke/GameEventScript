@@ -25,25 +25,25 @@ internal sealed partial class GesSchemaDocumentCheck
     }
 
     // A clause on a value the document holds, or on a field it leaves out, where `Value` is null and `Start` is the record or the
-    // `nothing`, with the exact path of the value and the place of its field in the schema.
-    private sealed record EntryClause(GesResolvedType Type, Frame Frame, GesDocumentNode? Value, string Text, int Start, string Path, string Position, int Order);
+    // `nothing`, with its place in the document and that of its field in the schema.
+    private sealed record EntryClause(GesResolvedType Type, Frame Frame, GesDocumentNode? Value, string Text, int Start, GesUnionChoices Place, int Order);
 
-    // What an element of a covering List names: the key it gives, or none, and where that stands.
-    private readonly record struct EntryKey(string? Text, int Start, string Path, bool Tag = false)
+    // What an element of a covering List names: the key it gives, or none, where that stands, and the element and the field of it that
+    // hold the key; the value of the clause itself without an element.
+    private readonly record struct EntryKey(string? Text, int Start, int Element = -1, string? Field = null, bool Tag = false)
     {
         internal string Shown => Tag ? "#" + Text : Text!;
     }
 
-    // The clauses found so far, taken back with an alternative that fails and repeated with one whose answer is cached.
+    // The clauses found so far, taken back with an alternative that fails.
     private List<EntryClause>? _entryClauses;
-    private Dictionary<Key, EntryClause[]>? _madeEntryClauses;
 
     private void Collect(GesResolvedType type, GesDocumentNode value, string text = "")
-        => (_entryClauses ??= new()).Add(new EntryClause(type, _frame!, value, text, value.Start, _path, _position, Array.FindIndex(_frame!.Schema.Fields, field => field.Name == _frame.Current)));
+        => (_entryClauses ??= new()).Add(new EntryClause(type, _frame!, value, text, value.Start, Here(), Array.IndexOf(_frame!.Schema.Fields, _frame.Current)));
 
     // A field left out: a covering List without elements, or the first name under `or first`.
     private void CollectAbsent(GesResolvedType type, GesResolvedField field, int start)
-        => (_entryClauses ??= new()).Add(new EntryClause(type, _frame!, null, "", start, Join(_path, field.Name), Join(_position, field.Name), Array.IndexOf(_frame!.Schema.Fields, field)));
+        => (_entryClauses ??= new()).Add(new EntryClause(type, _frame!, null, "", start, Here().Field(field.Name), Array.IndexOf(_frame!.Schema.Fields, field)));
 
     // Every name that does not fit the entry it is meant for, with the location of that entry.
     internal List<(GesDocumentException Error, GesSourceLocation? Entry)> CheckEntries(GesDocumentLines lines, EntryLookup entry)
@@ -70,7 +70,7 @@ internal sealed partial class GesSchemaDocumentCheck
     private IEnumerable<(Failure, GesSourceLocation?)> EntryWithin(EntryClause clause, EntryLookup entry)
     {
         if (!Applies(clause.Type, clause.Frame) || entry(clause.Value!.Name) is not { } named || named.IsWithin(clause.Type.Within!)) yield break;
-        yield return (Fail(InvalidEntry, clause.Start, clause.Path, $"{named.Handle} is no :{clause.Type.Within!.Name}"), named.Origin);
+        yield return (new Failure(InvalidEntry, clause.Start, clause.Place, null, FailureDetail.Of("{0} is no :{1}", named.Handle, clause.Type.Within!.Name)), named.Origin);
     }
 
     private static EntryNames? Names(GesDocumentNode? handle, GesResolvedHandle type, GesSchemaEntryListSyntax list, EntryLookup entry)
@@ -87,14 +87,21 @@ internal sealed partial class GesSchemaDocumentCheck
         var (node, held, type) = HandleOf(clause.Type.AnchorName, clause.Frame);
         if (!held)
         {
-            if (clause.Value is not null) yield return (Nameless(clause.Type, new EntryKey(clause.Text, clause.Start, clause.Path, clause.Type.Kind == GesSchemaTypeKind.Tag), true), null);
+            if (clause.Value is not null) yield return (Nameless(clause, new EntryKey(clause.Text, clause.Start, Tag: clause.Type.Kind == GesSchemaTypeKind.Tag), true), null);
             yield break;
         }
 
         if (Names(node, type!, clause.Type.EntryList!, entry) is not { } names) yield break;
         var keys = names.Keys;
-        if (clause.Value is null ? keys.Count == 0 : !keys.Exists(key => key.Name == clause.Text))
-            yield return (Undeclared(clause.Type, names, clause.Value is null ? null : clause.Text, clause.Start, clause.Path), names.Origin);
+        if (clause.Value is null ? keys.Count == 0 : !Declares(keys, clause.Text))
+            yield return (Undeclared(clause, names, clause.Value is null ? null : clause.Text, new EntryKey(null, clause.Start)), names.Origin);
+    }
+
+    private static bool Declares(List<(string Name, bool Optional)> keys, string name)
+    {
+        foreach (var key in keys)
+            if (key.Name == name) return true;
+        return false;
     }
 
     // `covering h.l by ...`: each element names a key of the List l in the entry h names, each key once, and each that is not
@@ -108,7 +115,7 @@ internal sealed partial class GesSchemaDocumentCheck
         {
             // An element without a key is fine where there is nothing to name.
             foreach (var key in given)
-                if (key.Text is not null) yield return (Nameless(clause.Type, key, applies), null);
+                if (key.Text is not null) yield return (Nameless(clause, key, applies), null);
             yield break;
         }
 
@@ -128,31 +135,37 @@ internal sealed partial class GesSchemaDocumentCheck
                 if (keys.Count > 0) text = keys[0].Name;
             }
 
-            if (text is null || !keys.Exists(declared => declared.Name == text))
-                yield return (Undeclared(clause.Type, names, text, key.Start, key.Path), names.Origin);
+            if (text is null || !Declares(keys, text))
+                yield return (Undeclared(clause, names, text, key), names.Origin);
             else if (!seen.Add(text))
-                yield return (Fail(DuplicateArgument, key.Start, key.Path, $"'{names.Shown(text)}' of {names.Handle} is given already"), names.Origin);
+                yield return (new Failure(DuplicateArgument, key.Start, PlaceOf(clause, key), key.Field, FailureDetail.Of("'{0}' of {1} is given already", names.Shown(text), names.Handle)), names.Origin);
         }
 
         foreach (var (name, optional) in keys)
             if (!optional && seen.Add(name))
-                yield return (Fail(MissingArgument, node!.Start, clause.Path, $"{names.Handle} needs '{names.Shown(name)}' of '{clause.Type.EntryList!.List}'"), names.Origin);
+                yield return (new Failure(MissingArgument, node!.Start, clause.Place, null, FailureDetail.Of("{0} needs '{1}' of '{2}'", names.Handle, names.Shown(name), clause.Type.EntryList!.List)), names.Origin);
     }
 
     // A name where the clause does not apply or its handle is absent, so that it names nothing.
-    private Failure Nameless(GesResolvedType type, EntryKey key, bool applies)
-        => Fail(MissingAnchor, key.Start, key.Path, applies
+    private static Failure Nameless(EntryClause clause, EntryKey key, bool applies)
+    {
+        var type = clause.Type;
+        return new Failure(MissingAnchor, key.Start, PlaceOf(clause, key), key.Field, applies
             ? $"'{key.Shown}' names an entry of '{type.EntryList!.List}', but the document gives '{type.AnchorName}' no value"
             : $"'{key.Shown}' names an entry of '{type.EntryList!.List}', which only a record whose '{type.When}' is {string.Join(" or ", Array.ConvertAll(type.WhenTags, tag => "#" + tag.Tag))} does");
+    }
 
-    private Failure Undeclared(GesResolvedType type, EntryNames entry, string? text, int start, string path)
+    private static GesUnionChoices PlaceOf(EntryClause clause, EntryKey key) => key.Element < 0 ? clause.Place : clause.Place.Element(key.Element);
+
+    private static Failure Undeclared(EntryClause clause, EntryNames entry, string? text, EntryKey key)
     {
         const int Listed = 8;
         var names = new List<string>();
         for (var index = 0; index < entry.Keys.Count && index < Listed; index++) names.Add(entry.Shown(entry.Keys[index].Name));
         if (entry.Keys.Count > Listed) names.Add("...");
         var declared = names.Count == 0 ? "" : $" ({string.Join(", ", names)})";
-        return Fail(UnknownName, start, path, $"{entry.Handle} declares no {(text is null ? "first name" : $"'{entry.Shown(text)}'")} in '{type.EntryList!.List}'{declared}");
+        return new Failure(UnknownName, key.Start, PlaceOf(clause, key), key.Field,
+            $"{entry.Handle} declares no {(text is null ? "first name" : $"'{entry.Shown(text)}'")} in '{clause.Type.EntryList!.List}'{declared}");
     }
 
     // The handle that the nearest field h holds, whether the document gives h a value, and h's handle type. The node is null for a
@@ -161,10 +174,10 @@ internal sealed partial class GesSchemaDocumentCheck
     {
         for (; frame is not null; frame = frame.Outer)
         {
-            if (Array.Find(frame.Schema.Declared, candidate => candidate.Name == name) is not { } field) continue;
+            if (GesSchemaRules.Field(frame.Schema.Declared, name) is not { } field) continue;
             var (value, _) = Held(frame.Map, frame.Schema, name);
             if (value is null) return (null, false, null);
-            return (value.Kind == GesDocumentNodeKind.Handle ? value : null, true, Array.Find(field.Alternatives, type => type.Kind == GesSchemaTypeKind.Handle)!.Handle);
+            return (value.Kind == GesDocumentNodeKind.Handle ? value : null, true, Array.Find(field.Alternatives, static type => type.Kind == GesSchemaTypeKind.Handle)!.Handle);
         }
 
         return (null, false, null);
@@ -178,7 +191,7 @@ internal sealed partial class GesSchemaDocumentCheck
         {
             var index = Array.IndexOf(map.Labels, name);
             if (index >= 0 && Given(map.Children[index]) is { Kind: not GesDocumentNodeKind.Nothing } written) return (written, null);
-            if (index >= 0 || Array.Find(schema.Fields, field => field.Name == name)?.Default is not { } standing) return (null, null);
+            if (index >= 0 || GesSchemaRules.Field(schema.Fields, name)?.Default is not { } standing) return (null, null);
             if (standing.Kind != GesSchemaDefaultKind.Field) return (null, standing);
             name = standing.Name;
         }
@@ -194,9 +207,8 @@ internal sealed partial class GesSchemaDocumentCheck
         for (var index = 0; index < clause.Value.Children.Length; index++)
         {
             var item = clause.Value.Children[index];
-            var path = clause.Path + "[]";
-            var none = new EntryKey(null, item.Start, path);
-            if (EntrySchema(item, element, Element(clause.Position, index)) is not { } schema || GesSchemaDocument.Entries(EntryRecord(item, schema)) is not { } fields)
+            var none = new EntryKey(null, item.Start, index);
+            if (EntrySchema(item, element, clause.Place, index) is not { } schema || GesSchemaDocument.Entries(EntryRecord(item, schema)) is not { } fields)
             {
                 keys.Add(none);
                 continue;
@@ -210,7 +222,7 @@ internal sealed partial class GesSchemaDocumentCheck
             }
 
             if (name is null || Held(fields, schema, name) is var held && Text(held) is not { } text) keys.Add(none);
-            else keys.Add(new EntryKey(text, held.Value?.Start ?? item.Start, Join(path, name), held.Value?.Kind == GesDocumentNodeKind.Tag || held.Default?.Kind == GesSchemaDefaultKind.Tag));
+            else keys.Add(new EntryKey(text, held.Value?.Start ?? item.Start, index, name, held.Value?.Kind == GesDocumentNodeKind.Tag || held.Default?.Kind == GesSchemaDefaultKind.Tag));
         }
 
         return keys;

@@ -64,8 +64,8 @@ extension GesSchemaSet {
         // A schema check reads bare names (specs/Documents.md#type-directed-names).
         let syntax = GesDocumentReader.read(text, names: true, maximumInputScalars: limits.scalars, maximumItems: limits.items)
         do {
-            // Reads the values too, so that a form that constructs nothing is an error here as well.
-            _ = try GesDocumentReading.read(syntax)
+            // A form that constructs nothing is an error here as well.
+            try GesDocumentReading.validate(syntax)
         } catch let error as GesDocumentError {
             throw GesSchemaError(code: error.code, sourceName: "", line: error.line, column: error.column, message: GesDocumentDiagnostic.explain(error.code, limitName: error.limitName, limitValue: error.limit ?? 0))
         }

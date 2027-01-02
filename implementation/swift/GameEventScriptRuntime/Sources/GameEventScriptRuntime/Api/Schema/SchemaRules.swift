@@ -14,6 +14,12 @@ enum GesSchemaRules {
     static let unexpectedVersion = "document.unexpectedVersion"
     static let unknownName = "document.unknownName"
 
+    // The place of the field with that name, whose parts callers read in place, because a field is large to copy.
+    static func index(of name: String, in fields: [GesResolvedField]) -> Int? {
+        for index in fields.indices where GesText.scalarEqual(fields[index].name, name) { return index }
+        return nil
+    }
+
     // Whether a record that leaves the field out breaks its schema: the field has no default, is not optional and takes no
     // Nothing.
     static func required(_ field: GesResolvedField) -> Bool {

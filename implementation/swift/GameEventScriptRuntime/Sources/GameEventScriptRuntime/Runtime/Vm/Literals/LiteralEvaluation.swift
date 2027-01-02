@@ -6,8 +6,6 @@ struct GesLiteralNode {
     let labels: [String]
     let arguments: [GesValue]
     var constructor: GesBindingSegment.Entry?
-    // Source position of a typed form, reported by document limit errors.
-    var offset = 0
     // A Map node with handle keys carries every key as a value; labels then stay unused.
     var keys: [GesValue]? = nil
 }
@@ -23,9 +21,6 @@ final class GesLiteralEvaluation {
     private var operations: [Operation] = [], results: [GesValue] = []
     private var next = 0
     private var materializedRangeItems: Int64 = 0
-    // Documents reject explicit forms whose construction fails instead of reading them as nothing.
-    private var document = false
-    private var invalidOffset: Int?
     // Both are absent for data-only evaluation, which never contains constructor nodes.
     private unowned let state: GesVirtualMachine?
     private let context: GesContext?
@@ -40,21 +35,11 @@ final class GesLiteralEvaluation {
         _ = add(root)
     }
 
-    // Throws GesLiteralLimitError, with the offset of the exceeding form, when the default maxRangeItems total is exceeded.
+    // Throws GesLiteralLimitError when the default maxRangeItems total is exceeded.
     static func evaluate(_ root: GesValue, nodes: [GesLiteralNode]) throws -> GesValue {
         let evaluation = GesLiteralEvaluation(root, nodes: nodes, state: nil, context: nil, destination: 0)
         try evaluation.run()
         return evaluation.results.last!
-    }
-
-    // Evaluates a document root; returns the source offset of the first explicit form other than `:Nothing(...)`
-    // that constructs nothing instead of a value.
-    static func evaluateDocument(_ root: GesValue, nodes: [GesLiteralNode]) throws -> (value: GesValue?, invalidOffset: Int) {
-        let evaluation = GesLiteralEvaluation(root, nodes: nodes, state: nil, context: nil, destination: 0)
-        evaluation.document = true
-        try evaluation.run()
-        if let offset = evaluation.invalidOffset { return (nil, offset) }
-        return (evaluation.results.last!, -1)
     }
 
     // Recurses once per nesting level of the parsed literal. Debug builds reserve stack for every local of a function
@@ -84,7 +69,7 @@ final class GesLiteralEvaluation {
 
     // One parse materializes at most maxRangeItems Range items into Lists in total, not only per Range. Data-only
     // evaluation throws GesLiteralLimitError; a Host exhausts the handler.
-    private func withinRangeItems(_ count: Int64, offset: Int) throws -> Bool {
+    private func withinRangeItems(_ count: Int64) throws -> Bool {
         let limit = context?.budget.limits.maxRangeItems ?? Self.dataRangeItems
         if limit <= 0 { return true }
         // The total never exceeds the limit, so comparing against the remaining budget cannot overflow.
@@ -92,11 +77,7 @@ final class GesLiteralEvaluation {
             materializedRangeItems += count
             return true
         }
-        guard let context else {
-            var error = GesLiteralLimitError(limitName: "MaxRangeItems", limit: limit)
-            error.offset = offset
-            throw error
-        }
+        guard let context else { throw GesLiteralLimitError(limitName: "MaxRangeItems", limit: limit) }
         context.budget.exhaust("MaxRangeItems", limit)
         return false
     }
@@ -143,13 +124,8 @@ final class GesLiteralEvaluation {
                 if node.type.hasPrefix("@message:") {
                     result = .message(try .init(name: String(node.type.dropFirst(9)), arguments: try zip(node.labels, args).map { try .init(name: $0.0, value: $0.1) }))
                 } else {
-                    if node.type == "list", args.count == 1, let count = args[0].integerRangeValue?.count ?? args[0].floatRangeValue?.count, try !withinRangeItems(count, offset: node.offset) { return }
+                    if node.type == "list", args.count == 1, let count = args[0].integerRangeValue?.count ?? args[0].floatRangeValue?.count, try !withinRangeItems(count) { return }
                     result = try GesDataConstruction.create(node.type, node.labels, args, context)
-                    // Only `:Nothing(...)` and `:Failure(...)` construct a nothing on purpose.
-                    if document && result.kind == .nothing && node.type != "nothing" && !(node.type == "failure" && result.isFailure) {
-                        invalidOffset = node.offset
-                        return
-                    }
                 }
             }
             results[next] = result

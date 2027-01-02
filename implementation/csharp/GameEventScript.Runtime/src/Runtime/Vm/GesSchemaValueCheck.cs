@@ -15,7 +15,7 @@ namespace GameEventScript.Runtime.Vm;
 // and a committed state (specs/HostRuntime.md#handles). It accepts exactly the values whose printed document
 // GesSchemaDocumentCheck accepts: both share the rules of GesSchemaRules, this check sees a value as the document reading of its
 // printed text would see it (a Nothing-valued number as Nothing, a geometry value as the Map or List of its parts), and a value
-// the document printer cannot print fails. It records the alternative each union of several chose under the same exact paths,
+// the document printer cannot print fails. It records the alternative each union of several chose at the same places,
 // so that GesSchemaValues.DocumentShapes shapes the checked value as it shapes a checked document.
 internal sealed class GesSchemaValueCheck
 {
@@ -25,19 +25,20 @@ internal sealed class GesSchemaValueCheck
     }
 
     // One step from the checked root to the value being checked: a field name, a list index or a handle Map entry and its key
-    // or value, or the details of a failure. Paths and exact positions are built from these only when a union chooses or a check
-    // fails.
+    // or value, or the details of a failure. Paths and places are made from these only when a union chooses or a check fails.
     private readonly record struct Step(string? Name, int Index, GesHandle? Key, bool IsDetails = false);
 
     private readonly List<Step> _steps = new();
 
     // What each alternative of a union answered for a container value, and the unions it chose directly, so nested unions stay
-    // linear. A value may occur at several places, so the positions of the unions follow the container's own.
-    private readonly Dictionary<Attempt, Made[]?> _held = new();
+    // linear. A value may occur at several places, so the places of the unions move with the container's own.
+    private readonly Dictionary<Attempt, Held?> _held = new();
     private readonly List<Made> _direct = new();
 
-    private readonly Dictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> _chosen = new();
-    private readonly List<((string Position, GesResolvedType[] Alternatives) Union, GesResolvedType? Replaced)> _choices = new();
+    private readonly List<(GesUnionChoices.Choice Union, GesResolvedType? Replaced)> _choices = new();
+
+    // The places of the unions that chose, from the checked root; null until one did.
+    private GesUnionChoices? _root;
 
     private readonly HashSet<GesResolvedType> _filled = new();
     private readonly Dictionary<GesResolvedDeclaration, int> _levels = new();
@@ -66,25 +67,29 @@ internal sealed class GesSchemaValueCheck
         public override int GetHashCode() => HashCode.Combine(RuntimeHelpers.GetHashCode(_type), RuntimeHelpers.GetHashCode(_value), _depths);
     }
 
-    // A union that chose an alternative for a value at its exact position, or in _held at that behind the container's.
-    private readonly record struct Made(string Position, GesResolvedType[] Alternatives, GesResolvedType Alternative, Attempt? Attempt);
+    // A union that chose an alternative for a value, with the container it checked, if any.
+    private readonly record struct Made(GesUnionChoices.Choice Union, GesResolvedType Alternative, Attempt? Attempt);
+
+    // The unions chosen directly inside a container, and the place it was checked at, null without a union.
+    private sealed record Held(Made[] Unions, GesUnionChoices? Place);
 
     // The first error of the fields of a Record or Map against the schema, as a wire error with the code of the document check
     // and the value path of the field that fails, or null with the alternative each union of several chose.
     internal static GesWireException? Failing(
         GesValueMap fields,
         GesResolvedDeclaration schema,
-        out IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType> chosen)
+        out GesUnionChoices? chosen)
     {
         var check = new GesSchemaValueCheck(schema.Scope);
-        chosen = check._chosen;
         try
         {
             check.Fields(fields, schema);
+            chosen = check._root;
             return null;
         }
         catch (Failure failure)
         {
+            chosen = null;
             return new GesWireException(failure.Code, check.Path());
         }
     }
@@ -215,14 +220,14 @@ internal sealed class GesSchemaValueCheck
             if (attempt is { } known && _held.TryGetValue(known, out var cached))
             {
                 holds = cached is not null;
-                if (cached is { Length: > 0 }) Repeat(cached, Position());
+                if (cached?.Place is { } place) Repeat(cached, place, Place());
             }
             else
             {
                 var mark = _choices.Count;
                 var direct = _direct.Count;
                 var depth = _steps.Count;
-                Made[]? made = null;
+                Held? made = null;
                 try
                 {
                     Type(alternative, value);
@@ -247,9 +252,9 @@ internal sealed class GesSchemaValueCheck
 
             if (holds)
             {
-                var position = Position();
-                Choose((position, alternatives), alternative);
-                _direct.Add(new Made(position, alternatives, alternative, attempt));
+                var choice = Place().ChoiceOf(alternatives);
+                Choose(choice, alternative);
+                _direct.Add(new Made(choice, alternative, attempt));
                 return;
             }
         }
@@ -257,29 +262,20 @@ internal sealed class GesSchemaValueCheck
         throw Fail(GesSchemaRules.FieldType);
     }
 
-    // The unions chosen directly inside the value being checked, by their positions behind its own.
-    private Made[] Within(int first)
-    {
-        if (_direct.Count == first) return [];
-        var length = Position().Length;
-        var made = new Made[_direct.Count - first];
-        for (var index = 0; index < made.Length; index++)
-        {
-            var union = _direct[first + index];
-            made[index] = union with { Position = union.Position.Substring(length) };
-        }
+    // The unions chosen directly inside the value being checked.
+    private Held Within(int first)
+        => _direct.Count == first ? NoUnions : new Held(_direct.GetRange(first, _direct.Count - first).ToArray(), Place());
 
-        return made;
-    }
+    private static readonly Held NoUnions = new([], null);
 
-    // Chooses for the unions inside a value at `position` what they chose where the value was checked.
-    private void Repeat(Made[] made, string position)
+    // Chooses for the unions inside a value at `to` what they chose where the value was checked.
+    private void Repeat(Held held, GesUnionChoices from, GesUnionChoices to)
     {
-        foreach (var union in made)
+        foreach (var union in held.Unions)
         {
-            var place = position + union.Position;
-            Choose((place, union.Alternatives), union.Alternative);
-            if (union.Attempt is { } attempt && _held.TryGetValue(attempt, out var inner) && inner is not null) Repeat(inner, place);
+            var place = union.Union.Place.Moved(from, to);
+            Choose(place.ChoiceOf(union.Union.Alternatives), union.Alternative);
+            if (union.Attempt is { } attempt && _held.TryGetValue(attempt, out var inner) && inner?.Place is { } checkedAt) Repeat(inner, checkedAt, place);
         }
     }
 
@@ -292,10 +288,10 @@ internal sealed class GesSchemaValueCheck
         return _depths = builder.ToString();
     }
 
-    private void Choose((string Position, GesResolvedType[] Alternatives) union, GesResolvedType alternative)
+    private void Choose(GesUnionChoices.Choice union, GesResolvedType alternative)
     {
-        _choices.Add((union, _chosen.TryGetValue(union, out var replaced) ? replaced : null));
-        _chosen[union] = alternative;
+        _choices.Add((union, union.Alternative));
+        union.Alternative = alternative;
     }
 
     private void Revert(int mark)
@@ -303,8 +299,7 @@ internal sealed class GesSchemaValueCheck
         for (var index = _choices.Count - 1; index >= mark; index--)
         {
             var (union, replaced) = _choices[index];
-            if (replaced is null) _chosen.Remove(union);
-            else _chosen[union] = replaced;
+            union.Alternative = replaced;
         }
 
         _choices.RemoveRange(mark, _choices.Count - mark);
@@ -599,23 +594,12 @@ internal sealed class GesSchemaValueCheck
         if (!holds) throw Fail(GesSchemaRules.FieldType);
     }
 
-    // The exact path of the value being checked, as GesSchemaDocumentCheck builds it: fields joined by dots, list elements by
-    // their index and handle Map entries by the canonical text of their key.
-    private string Position()
+    // The place of the value being checked, as GesSchemaDocumentCheck gives it.
+    private GesUnionChoices Place()
     {
-        var builder = new StringBuilder();
-        foreach (var step in _steps)
-        {
-            if (step.Key is { } key) builder.Append('[').Append(key.ToString()).Append(']');
-            else if (step.Name is null) builder.Append('[').Append(step.Index).Append(']');
-            else
-            {
-                if (builder.Length > 0) builder.Append('.');
-                builder.Append(step.Name);
-            }
-        }
-
-        return builder.ToString();
+        var place = _root ??= new GesUnionChoices();
+        foreach (var step in _steps) place = step.Key is { } key ? place.Entry(key.ToString()) : step.Name is { } name ? place.Field(name) : place.Element(step.Index);
+        return place;
     }
 
     // The value path of the value that fails, as the value path and generated code name it, such as `units[].name`.

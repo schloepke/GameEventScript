@@ -1060,7 +1060,7 @@ internal sealed class GesStatePlan
         {
             if (!GesSchemaValueCheck.Holds(node.Type, state, _plan._scope)) return Outcome.Fails;
             if (state.ExternalValue is not null) return Outcome.Same;
-            _value = GesSchemaValues.DocumentShape([node.Type], state, "", null);
+            _value = GesSchemaValues.DocumentShape([node.Type], state, null);
             return _value.ExternalValue is null ? Outcome.Unknown : Outcome.Changed;
         }
 

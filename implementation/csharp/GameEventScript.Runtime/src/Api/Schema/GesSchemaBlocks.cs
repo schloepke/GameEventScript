@@ -14,7 +14,7 @@ internal static class GesSchemaBlocks
     internal const string InvalidBlock = "document.invalidBlock";
 
     // A record a block spells, or why it spells none: a code with its offset and detail.
-    internal readonly record struct Spelled(GesDocumentNode? Record, string Code, int Offset, string Detail);
+    internal readonly record struct Spelled(GesDocumentNode? Record, string Code, int Offset, GesSchemaDocumentCheck.FailureDetail Detail);
 
     // The field of a schema's block form that holds the part, or null.
     internal static GesResolvedField? Field(GesResolvedDeclaration schema, GesSchemaBlockPart part)
@@ -50,7 +50,7 @@ internal static class GesSchemaBlocks
         var word = Field(schema, GesSchemaBlockPart.Word)!;
         var head = node.Name;
         if (Array.IndexOf(schema.HeadWords!, head) < 0)
-            return new Spelled(null, GesSchemaRules.UnknownName, node.Start, $":{schema.Name} has no block '{head}'");
+            return new Spelled(null, GesSchemaRules.UnknownName, node.Start, GesSchemaDocumentCheck.FailureDetail.Of(":{0} has no block '{1}'", schema.Name, head));
         var keys = new List<string> { word.Name };
         var tag = GesDocumentNode.Tag(head);
         tag.Start = node.Start;
@@ -63,7 +63,7 @@ internal static class GesSchemaBlocks
             if (node.Positional is { } positional)
             {
                 if (valueField is null)
-                    return new Spelled(null, InvalidBlock, positional.Start, $":{schema.Name} has no field marked 'block value', so a block '{head}' takes no positional value");
+                    return new Spelled(null, InvalidBlock, positional.Start, GesSchemaDocumentCheck.FailureDetail.Of(":{0} has no field marked 'block value', so a block '{1}' takes no positional value", schema.Name, head));
                 keys.Add(valueField.Name);
                 values.Add(positional);
                 offsets.Add(positional.Start);
@@ -73,9 +73,9 @@ internal static class GesSchemaBlocks
             {
                 var label = node.Labels[index];
                 if (label == word.Name)
-                    return new Spelled(null, GesDocumentDiagnostic.DuplicateKey, node.KeyOffsets[index], $"the head word '{head}' gives '{label}' already");
+                    return new Spelled(null, GesDocumentDiagnostic.DuplicateKey, node.KeyOffsets[index], GesSchemaDocumentCheck.FailureDetail.Of("the head word '{0}' gives '{1}' already", head, label));
                 if (node.Positional is not null && label == valueField?.Name)
-                    return new Spelled(null, GesDocumentDiagnostic.DuplicateKey, node.KeyOffsets[index], $"the positional value gives '{label}' already");
+                    return new Spelled(null, GesDocumentDiagnostic.DuplicateKey, node.KeyOffsets[index], GesSchemaDocumentCheck.FailureDetail.Of("the positional value gives '{0}' already", label));
                 keys.Add(label);
                 values.Add(node.Children[index]);
                 offsets.Add(node.KeyOffsets[index]);
@@ -84,9 +84,9 @@ internal static class GesSchemaBlocks
             if (node.Body is { } body)
             {
                 if (bodyField is null)
-                    return new Spelled(null, InvalidBlock, node.Offset, $":{schema.Name} has no field marked 'block body', so a block '{head}' takes no body");
+                    return new Spelled(null, InvalidBlock, node.Offset, GesSchemaDocumentCheck.FailureDetail.Of(":{0} has no field marked 'block body', so a block '{1}' takes no body", schema.Name, head));
                 if (Array.IndexOf(node.Labels, bodyField.Name) >= 0)
-                    return new Spelled(null, GesDocumentDiagnostic.DuplicateKey, node.Offset, $"the label '{bodyField.Name}' gives the body already");
+                    return new Spelled(null, GesDocumentDiagnostic.DuplicateKey, node.Offset, GesSchemaDocumentCheck.FailureDetail.Of("the label '{0}' gives the body already", bodyField.Name));
                 keys.Add(bodyField.Name);
                 values.Add(body);
                 offsets.Add(node.Offset);
@@ -95,7 +95,7 @@ internal static class GesSchemaBlocks
 
         var record = GesDocumentNode.Map(keys.ToArray(), values.ToArray(), offsets.ToArray());
         record.Start = node.Start;
-        return new Spelled(record, "", 0, "");
+        return new Spelled(record, "", 0, default);
     }
 
     // The schema types a part of a block may have among the types of its place: the alternatives of the field the part
@@ -107,7 +107,7 @@ internal static class GesSchemaBlocks
         foreach (var type in types)
         {
             if (type.Kind != GesSchemaTypeKind.Reference || type.Reference?.HeadWords is not { } words || Array.IndexOf(words, head) < 0) continue;
-            var field = part == GesSchemaBlockPart.None ? Array.Find(type.Reference.Fields, candidate => candidate.Name == label) : Field(type.Reference, part);
+            var field = part == GesSchemaBlockPart.None ? GesSchemaRules.Field(type.Reference.Fields, label) : Field(type.Reference, part);
             if (field is not null) result.AddRange(field.Alternatives);
         }
 

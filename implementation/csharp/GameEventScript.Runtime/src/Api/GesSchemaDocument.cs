@@ -50,7 +50,9 @@ public sealed class GesSchemaDocument
         if (text is null) throw new ArgumentNullException(nameof(text));
         if (expected is null) throw new ArgumentNullException(nameof(expected));
         var syntax = GesDocumentReader.Read(text, names: true);
-        var value = GesDocumentReading.Read(syntax, out _);
+        GesValue value = default;
+        if (syntax.HasNames) GesDocumentReading.Validate(syntax);
+        else value = GesDocumentReading.Read(syntax, out _);
         var named = syntax.Schema == GesDocumentSchemaSyntax.Type ? syntax.SchemaName : null;
         if (named is null || Array.IndexOf(expected, named) < 0)
         {

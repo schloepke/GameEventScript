@@ -7,7 +7,7 @@
 // and a committed state (specs/HostRuntime.md#handles). It accepts exactly the values whose printed document
 // GesSchemaDocumentCheck accepts: both share the rules of GesSchemaRules, this check sees a value as the document reading of its
 // printed text would see it (a geometry value as the Map or List of its parts), and a value the document printer cannot print
-// fails. It records the alternative each union of several chose under the same exact paths, so that
+// fails. It records the alternative each union of several chose at the same places, so that
 // GesSchemaValues.documentShapes shapes the checked value as it shapes a checked document.
 final class GesSchemaValueCheck {
     private struct Failure: Error {
@@ -15,8 +15,7 @@ final class GesSchemaValueCheck {
     }
 
     // One step from the checked root to the value being checked: a field name, a list index or a handle Map entry and its key
-    // or value, or the details of a failure. Paths and exact positions are built from these only when a union chooses or a check
-    // fails.
+    // or value, or the details of a failure. Paths and places are made from these only when a union chooses or a check fails.
     private enum Step {
         case name(String)
         case index(Int)
@@ -31,21 +30,27 @@ final class GesSchemaValueCheck {
         let depths: [Int]
     }
 
-    // A union that chose an alternative for a value at its exact path, or in `held` at that behind the container's.
+    // A union that chose an alternative for a value, with the container it checked, if any.
     private struct Made {
-        var position: String
-        let alternatives: [GesResolvedType]
+        let union: GesUnionChoices.Choice
         let alternative: GesResolvedType
         let attempt: Attempt?
     }
 
+    // The unions chosen directly inside a container, and the place it was checked at, nil without a union.
+    private struct Held {
+        let unions: [Made]
+        let place: GesUnionChoices?
+    }
+
     private var steps: [Step] = []
     // What each alternative of a union answered for a container value, and the unions it chose directly, so nested unions stay
-    // linear. A value may occur at several places, so the positions of the unions follow the container's own.
-    private var held: [Attempt: [Made]?] = [:]
+    // linear. A value may occur at several places, so the places of the unions move with the container's own.
+    private var held: [Attempt: Held?] = [:]
     private var direct: [Made] = []
-    private var chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType] = [:]
-    private var choices: [(union: GesSchemaDocumentCheck.Choice, replaced: GesResolvedType?)] = []
+    private var choices: [(union: GesUnionChoices.Choice, replaced: GesResolvedType?)] = []
+    // The places of the unions that chose, from the checked root; nil until one did.
+    private var root: GesUnionChoices?
     private var filled: Set<ObjectIdentifier> = []
     private var levels: [ObjectIdentifier: Int] = [:]
     // The schemas whose recursive Lists the check has met, and how many Records of each enclose the value being checked.
@@ -63,15 +68,15 @@ final class GesSchemaValueCheck {
         _ fields: GesValueMap,
         _ schema: GesResolvedDeclaration,
         _ names: GesSchemaSet.Names
-    ) -> (failure: GesWireError?, chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType]) {
+    ) -> (failure: GesWireError?, chosen: GesUnionChoices?) {
         let check = GesSchemaValueCheck(names)
         do {
             try check.fields(fields, schema)
-            return (nil, check.chosen)
+            return (nil, check.root)
         } catch let failure as Failure {
-            return (GesWireError(code: failure.code, path: check.path()), [:])
+            return (GesWireError(code: failure.code, path: check.path()), nil)
         } catch {
-            return (GesWireError(code: GesSchemaRules.fieldType, path: check.path()), [:])
+            return (GesWireError(code: GesSchemaRules.fieldType, path: check.path()), nil)
         }
     }
 
@@ -141,12 +146,12 @@ final class GesSchemaValueCheck {
             var holds: Bool
             if let attempt, let cached = held[attempt] {
                 holds = cached != nil
-                if let cached, !cached.isEmpty { repeatChoices(cached, position()) }
+                if let cached, let place = cached.place { repeatChoices(cached, place, self.place()) }
             } else {
                 let mark = choices.count
                 let first = direct.count
                 let depth = steps.count
-                var made: [Made]?
+                var made: Held?
                 do {
                     try type(alternative, value)
                     made = within(first)
@@ -165,42 +170,36 @@ final class GesSchemaValueCheck {
                 }
             }
             if holds {
-                let position = self.position()
-                choose(GesSchemaDocumentCheck.Choice(position, alternatives), alternative)
-                direct.append(Made(position: position, alternatives: alternatives, alternative: alternative, attempt: attempt))
+                let union = place().choice(of: alternatives)
+                choose(union, alternative)
+                direct.append(Made(union: union, alternative: alternative, attempt: attempt))
                 return
             }
         }
         throw Failure(code: GesSchemaRules.fieldType)
     }
 
-    // The unions chosen directly inside the value being checked, by their positions behind its own.
-    private func within(_ first: Int) -> [Made] {
-        if direct.count == first { return [] }
-        let length = position().utf8.count
-        return direct[first...].map { union in
-            var union = union
-            union.position = String(decoding: union.position.utf8.dropFirst(length), as: UTF8.self)
-            return union
+    // The unions chosen directly inside the value being checked.
+    private func within(_ first: Int) -> Held {
+        direct.count == first ? Held(unions: [], place: nil) : Held(unions: Array(direct[first...]), place: place())
+    }
+
+    // Chooses for the unions inside a value at `to` what they chose where the value was checked.
+    private func repeatChoices(_ made: Held, _ from: GesUnionChoices, _ to: GesUnionChoices) {
+        for union in made.unions {
+            let place = union.union.place.moved(from: from, to: to)
+            choose(place.choice(of: union.union.alternatives), union.alternative)
+            if let attempt = union.attempt, let inner = held[attempt], let inner, let checked = inner.place { repeatChoices(inner, checked, place) }
         }
     }
 
-    // Chooses for the unions inside a value at `position` what they chose where the value was checked.
-    private func repeatChoices(_ made: [Made], _ position: String) {
-        for union in made {
-            let place = position + union.position
-            choose(GesSchemaDocumentCheck.Choice(place, union.alternatives), union.alternative)
-            if let attempt = union.attempt, let inner = held[attempt], let inner { repeatChoices(inner, place) }
-        }
-    }
-
-    private func choose(_ union: GesSchemaDocumentCheck.Choice, _ alternative: GesResolvedType) {
-        choices.append((union, chosen[union]))
-        chosen[union] = alternative
+    private func choose(_ union: GesUnionChoices.Choice, _ alternative: GesResolvedType) {
+        choices.append((union, union.alternative))
+        union.alternative = alternative
     }
 
     private func revert(_ mark: Int) {
-        for (union, replaced) in choices[mark...].reversed() { chosen[union] = replaced }
+        for (union, replaced) in choices[mark...].reversed() { union.alternative = replaced }
         choices.removeSubrange(mark...)
     }
 
@@ -433,19 +432,20 @@ final class GesSchemaValueCheck {
         return map
     }
 
-    // The exact path of the value being checked, as GesSchemaDocumentCheck builds it: fields joined by dots, list elements by
-    // their index and handle Map entries by the canonical text of their key.
-    private func position() -> String {
-        var text = ""
+    // The place of the value being checked, as GesSchemaDocumentCheck gives it.
+    private func place() -> GesUnionChoices {
+        let root = self.root ?? GesUnionChoices()
+        self.root = root
+        var place = root
         for step in steps {
             switch step {
-            case .name(let name): text = GesSchemaDocumentCheck.join(text, name)
-            case .index(let index): text = GesSchemaDocumentCheck.element(text, index)
-            case .key(let key): text = GesSchemaDocumentCheck.entry(text, key)
-            case .details: text = GesSchemaDocumentCheck.join(text, "details")
+            case .name(let name): place = place.field(name)
+            case .index(let index): place = place.element(index)
+            case .key(let key): place = place.entry(key.description)
+            case .details: place = place.field("details")
             }
         }
-        return text
+        return place
     }
 
     // The value path of the value that fails, as the value path and generated code name it, such as `units[].name`.

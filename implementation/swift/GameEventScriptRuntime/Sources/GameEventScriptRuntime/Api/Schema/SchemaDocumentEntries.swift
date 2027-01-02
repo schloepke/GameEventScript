@@ -28,7 +28,7 @@ extension GesSchemaDocumentCheck {
     }
 
     // A clause on a value the document holds, the text of a name or the elements of a List, or on a field it leaves out, with
-    // neither, where `start` is the record or the `nothing`, with the exact path of the value and the place of its field in the
+    // neither, where `start` is the record or the `nothing`, with the place of the value and that of its field in the
     // schema.
     struct EntryClause {
         let type: GesResolvedType
@@ -37,7 +37,7 @@ extension GesSchemaDocumentCheck {
         let list: (items: [GesDocumentNode], offsets: [Int])?
         let start: Int
         let path: String
-        let position: String
+        let place: GesUnionChoices
         let order: Int
     }
 
@@ -61,14 +61,14 @@ extension GesSchemaDocumentCheck {
                 list: list,
                 start: start,
                 path: attempts.path,
-                position: attempts.position,
-                order: frame.schema.fields.firstIndex { $0.name == frame.current }!
+                place: attempts.place(),
+                order: GesSchemaRules.index(of: frame.current, in: frame.schema.fields)!
             )
         )
     }
 
     // A field left out: a covering List without elements, or the first name under `or first`.
-    func collectAbsent(_ type: GesResolvedType, _ field: GesResolvedField, _ start: Int) {
+    func collectAbsent(_ type: GesResolvedType, _ field: String, _ start: Int) {
         let frame = attempts.frame!
         attempts.entryClauses.append(
             EntryClause(
@@ -77,9 +77,9 @@ extension GesSchemaDocumentCheck {
                 text: nil,
                 list: nil,
                 start: start,
-                path: Self.join(attempts.path, field.name),
-                position: Self.join(attempts.position, field.name),
-                order: frame.schema.fields.firstIndex { $0.name == field.name }!
+                path: Self.join(attempts.path, field),
+                place: attempts.place().field(field),
+                order: GesSchemaRules.index(of: field, in: frame.schema.fields)!
             )
         )
     }
@@ -229,7 +229,7 @@ extension GesSchemaDocumentCheck {
         return items.indices.map { index in
             let start = offsets[index]
             let none = EntryKey(text: nil, start: start, path: path)
-            guard let schema = entrySchema(items[index], start, element, Self.element(clause.position, index)),
+            guard let schema = entrySchema(items[index], start, element, clause.place.findElement(index)),
                 case .map(let keys, let values, _, let valueOffsets, _)? = GesSchemaDocument.entries(entryRecord(items[index], start, schema))
             else { return none }
             let fields: Written = (keys, values, valueOffsets)

@@ -3,19 +3,27 @@
 
 @_spi(Syntax) import GameEventScriptSyntax
 
-/// Builds the value of a document that the Syntax reader has read; explicit forms construct here.
+/// Builds the value of a document that the Syntax reader has read; explicit forms construct here, after their arguments, so the
+/// first error is the first one in that order.
 struct GesDocumentReading {
-    private var nodes: [GesLiteralNode] = []
+    private static let maxRangeItems = GesRuntimeLimits().maxRangeItems
+
+    // The Range items materialized into Lists, of which a document has one total.
+    private var rangeItems: Int64 = 0
     // The value a schema check gave each bare name, and the record it gave each block, by its offset
     // (specs/Documents.md#type-directed-names).
     private var names: [Int: GesDocumentNode] = [:]
 
+    // What keeps an explicit form from constructing, at its offset.
+    private struct Failure: Error {
+        let offset: Int
+        var limit: Int?
+    }
+
     /// Builds the value of a document that the Syntax reader has read; throws GesDocumentError for invalid text or an exceeded
     /// limit. A bare name has the value `names` gives it at its offset, the one a schema check gave it, and is Nothing without one.
     static func read(_ syntax: GesDocumentSyntax, names: [Int: GesDocumentNode] = [:]) throws -> (GesValue, GesDocumentSchema?) {
-        if let diagnostic = syntax.diagnostic {
-            throw error(syntax, diagnostic.code, diagnostic.start, limitName: diagnostic.limitName, limit: diagnostic.limitName == nil ? nil : diagnostic.limitValue)
-        }
+        try require(syntax)
         let schema: GesDocumentSchema?
         switch syntax.schema {
         case .none: schema = nil
@@ -25,19 +33,40 @@ struct GesDocumentReading {
         return (try entries(syntax, syntax.root!, recordType: schema?.kind == .type ? schema?.name : nil, names: names), schema)
     }
 
+    /// Finds what reading the value of a document would report, without building it, for a check alone or for a document whose value
+    /// is built only after a schema check gave its bare names theirs.
+    static func validate(_ syntax: GesDocumentSyntax) throws {
+        try require(syntax)
+        try validate(syntax, syntax.root!)
+    }
+
+    /// Finds what building the value of a Map node of document entries would report.
+    static func validate(_ syntax: GesDocumentSyntax, _ node: GesDocumentNode) throws {
+        try located(syntax) { reading in try reading.validate(node) }
+    }
+
+    private static func require(_ syntax: GesDocumentSyntax) throws {
+        guard let diagnostic = syntax.diagnostic else { return }
+        throw error(syntax, diagnostic.code, diagnostic.start, limitName: diagnostic.limitName, limit: diagnostic.limitName == nil ? nil : diagnostic.limitValue)
+    }
+
+    // Reports a form that does not construct as an error of the text.
+    private static func located<Result>(_ syntax: GesDocumentSyntax, _ read: (inout Self) throws -> Result) throws -> Result {
+        var reading = Self()
+        do {
+            return try read(&reading)
+        } catch let failure as Failure {
+            if let limit = failure.limit { throw error(syntax, GesDocumentDiagnostic.limitExceeded, failure.offset, limitName: "MaxRangeItems", limit: limit) }
+            throw error(syntax, GesDocumentDiagnostic.invalidLiteral, failure.offset)
+        }
+    }
+
     /// Builds the value of a Map node of document entries: a Map, or a Record of the named type. Throws GesDocumentError
     /// for an invalid literal or an exceeded literal parsing limit, located in `syntax`'s text.
     static func entries(_ syntax: GesDocumentSyntax, _ node: GesDocumentNode, recordType: String?, names: [Int: GesDocumentNode] = [:]) throws -> GesValue {
-        var reading = Self()
-        reading.names = names
-        let root = reading.value(node)
-        let map: GesValue
-        do {
-            let evaluated = try GesLiteralEvaluation.evaluateDocument(root, nodes: reading.nodes)
-            guard let value = evaluated.value else { throw error(syntax, GesDocumentDiagnostic.invalidLiteral, evaluated.invalidOffset) }
-            map = value
-        } catch let limit as GesLiteralLimitError {
-            throw error(syntax, GesDocumentDiagnostic.limitExceeded, limit.offset, limitName: limit.limitName, limit: limit.limit)
+        let map = try located(syntax) { reading in
+            reading.names = names
+            return try reading.value(node)
         }
         guard let recordType else { return map }
         return .record(typeName: recordType, fields: map.asMap!)
@@ -52,9 +81,8 @@ struct GesDocumentReading {
     // by their type stay forms; every position inside the result is that of the form.
     static func resolve(_ form: GesDocumentNode, start: Int) -> GesDocumentNode {
         var reading = Self()
-        let root = reading.value(.map(keys: ["v"], values: [form], keyOffsets: [0], valueOffsets: [0], handleKeys: []))
-        guard let evaluated = try? GesLiteralEvaluation.evaluateDocument(root, nodes: reading.nodes), let fields = evaluated.value?.asMap else { return form }
-        return fields.length == 0 ? .nothing : node(fields.value(at: 0), start)
+        guard let value = try? reading.value(form) else { return form }
+        return node(value, start)
     }
 
     private static func node(_ value: GesValue, _ start: Int) -> GesDocumentNode {
@@ -97,8 +125,7 @@ struct GesDocumentReading {
         return .map(keys: keys, values: values, keyOffsets: offsets, valueOffsets: offsets, handleKeys: handleKeys)
     }
 
-    // Scalars become values; Maps, forms and messages become literal nodes for document evaluation.
-    private mutating func value(_ node: GesDocumentNode) -> GesValue {
+    private mutating func value(_ node: GesDocumentNode) throws -> GesValue {
         switch node {
         case .text(let text): return .text(text)
         case .boolean(let value): return .boolean(value)
@@ -108,47 +135,87 @@ struct GesDocumentReading {
         case .spatial(let point, let x, let y, let z, let unit): return point ? .point(x: x, y: y, z: z, unit: unit) : .vector(x: x, y: y, z: z, unit: unit)
         case .dice(let rolls): return .dice(rolls)
         case .bytes(let values): return .bytes(values)
-        case .list(let items, _): return .list(items.map { value($0) })
-        case .map(let keys, let values, _, _, let handleKeys): return literal("@map", keys, values, offset: 0, keys: Self.mapKeys(keys, handleKeys))
+        case .list(let items, _): return .list(try values(items))
+        case .map(let keys, let items, _, _, let handleKeys): return try map(keys, items, handleKeys)
         case .handle(let text, _, _): return (try? GesHandle(parsing: text)).map { .handle($0) } ?? .nothing
-        case .form(let type, let labels, let arguments, let offset, _): return literal(type, labels, arguments, offset: offset)
-        case .message(let name, let labels, let arguments, let offset): return literal("@message:" + name, labels, arguments, offset: offset)
+        case .form(let type, let labels, let arguments, let offset, _): return try form(type, labels, arguments, offset)
+        case .message(let name, let labels, let arguments, _): return try message(name, labels, arguments)
         case .handler(let name, let labels): return (try? .handler(GesMessageSignature(name: name, parameters: labels))) ?? .nothing
         case .typeValue(let reference): return (try? GesTypeReference(parsing: reference)).map { .type($0) } ?? .nothing
-        case .handlerSet(let handlers):
-            // The reader rejects a repeated signature, so only an invalid name or label makes this nothing.
-            var signatures: [GesMessageSignature] = []
-            for case .handler(let name, let labels) in handlers {
-                guard let signature = try? GesMessageSignature(name: name, parameters: labels) else { return .nothing }
-                signatures.append(signature)
-            }
-            return GesHandlerSetValue.make(signatures).map { .handlerSet($0) } ?? .nothing
+        case .handlerSet(let handlers): return Self.handlerSet(handlers)
         // A bare name has the value a schema check gave it; until then it stands for nothing.
-        case .name(_, _, _, _, let offset): return names[offset].map { value($0) } ?? .nothing
+        case .name(_, _, _, _, let offset): return try names[offset].map { try value($0) } ?? .nothing
         // A store replaces every reference by its handle before a value is built.
         case .reference: preconditionFailure("A reference node has no value.")
-        // A block has the value of the record the check gave it; until then its parts are read, so that their forms construct,
-        // and stand for a List of them (specs/Documents.md#blocks).
-        case .block(let block):
-            if let record = names[block.offset] { return value(record) }
-            var parts: [GesValue] = []
-            if let positional = block.positional { parts.append(value(positional)) }
-            for part in block.values { parts.append(value(part)) }
-            if let body = block.body { parts.append(value(body)) }
-            return .list(parts)
+        case .block(let block): return try self.block(block)
         }
     }
 
-    // A Map with handle keys carries every key as a value: a handle for a handle key, a Text otherwise.
-    private static func mapKeys(_ keys: [String], _ handleKeys: [Bool]) -> [GesValue]? {
-        if handleKeys.isEmpty { return nil }
-        return keys.indices.map { index in handleKeys[index] ? (try? GesHandle(parsing: keys[index])).map { .handle($0) } ?? .nothing : .text(keys[index]) }
+    private mutating func values(_ nodes: [GesDocumentNode]) throws -> [GesValue] {
+        var values: [GesValue] = []
+        values.reserveCapacity(nodes.count)
+        for node in nodes { values.append(try value(node)) }
+        return values
     }
 
-    private mutating func literal(_ type: String, _ labels: [String], _ arguments: [GesDocumentNode], offset: Int, keys: [GesValue]? = nil) -> GesValue {
-        let values = arguments.map { value($0) }
-        let index = nodes.count
-        nodes.append(.init(type: type, labels: labels, arguments: values, constructor: nil, offset: offset, keys: keys))
-        return .record(typeName: "@literal", entries: [.init(key: "id", value: .integer(Int64(index)))])
+    private mutating func map(_ keys: [String], _ items: [GesDocumentNode], _ handleKeys: [Bool]) throws -> GesValue {
+        let values = try values(items)
+        if handleKeys.isEmpty { return .map(keys: keys, values: values) }
+        // A Map with handle keys carries every key as a value: a handle for a handle key, a Text otherwise.
+        let keys = keys.indices.map { index in handleKeys[index] ? (try? GesHandle(parsing: keys[index])).map { GesValue.handle($0) } ?? .nothing : .text(keys[index]) }
+        return GesValueMap.fromKeyValues(keys, values).map { .map($0) } ?? .nothing
+    }
+
+    private mutating func message(_ name: String, _ labels: [String], _ arguments: [GesDocumentNode]) throws -> GesValue {
+        let values = try values(arguments)
+        return .message(try .init(name: name, arguments: try zip(labels, values).map { try .init(name: $0.0, value: $0.1) }))
+    }
+
+    private static func handlerSet(_ handlers: [GesDocumentNode]) -> GesValue {
+        // The reader rejects a repeated signature, so only an invalid name or label makes this nothing.
+        var signatures: [GesMessageSignature] = []
+        for case .handler(let name, let labels) in handlers {
+            guard let signature = try? GesMessageSignature(name: name, parameters: labels) else { return .nothing }
+            signatures.append(signature)
+        }
+        return GesHandlerSetValue.make(signatures).map { .handlerSet($0) } ?? .nothing
+    }
+
+    // A block has the value of the record the check gave it; until then its parts are read, so that their forms construct,
+    // and stand for a List of them (specs/Documents.md#blocks).
+    private mutating func block(_ block: GesDocumentNode.Block) throws -> GesValue {
+        if let record = names[block.offset] { return try value(record) }
+        var parts: [GesValue] = []
+        if let positional = block.positional { parts.append(try value(positional)) }
+        for part in block.values { parts.append(try value(part)) }
+        if let body = block.body { parts.append(try value(body)) }
+        return .list(parts)
+    }
+
+    private mutating func form(_ type: String, _ labels: [String], _ arguments: [GesDocumentNode], _ offset: Int) throws -> GesValue {
+        let values = try values(arguments)
+        if type == "list", values.count == 1, let count = values[0].integerRangeValue?.count ?? values[0].floatRangeValue?.count {
+            // A document materializes at most maxRangeItems Range items into Lists in total, not only per Range.
+            if count > Int64(Self.maxRangeItems) - rangeItems { throw Failure(offset: offset, limit: Self.maxRangeItems) }
+            rangeItems += count
+        }
+        let result = try GesDataConstruction.create(type, labels, values, nil)
+        // Only `:Nothing(...)` and `:Failure(...)` construct a nothing on purpose.
+        if result.kind == .nothing && type != "nothing" && !(type == "failure" && result.isFailure) { throw Failure(offset: offset) }
+        return result
+    }
+
+    // Only a form or message fails to construct.
+    private mutating func validate(_ node: GesDocumentNode) throws {
+        switch node {
+        case .form, .message: _ = try value(node)
+        case .list(let items, _): for item in items { try validate(item) }
+        case .map(_, let items, _, _, _): for item in items { try validate(item) }
+        case .block(let block):
+            if let positional = block.positional { try validate(positional) }
+            for part in block.values { try validate(part) }
+            if let body = block.body { try validate(body) }
+        default: return
+        }
     }
 }

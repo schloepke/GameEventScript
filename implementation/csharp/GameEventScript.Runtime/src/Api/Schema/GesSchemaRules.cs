@@ -21,6 +21,14 @@ internal static class GesSchemaRules
     internal const string UnexpectedVersion = "document.unexpectedVersion";
     internal const string UnknownName = "document.unknownName";
 
+    // The field of a name, or null.
+    internal static GesResolvedField? Field(GesResolvedField[] fields, string name)
+    {
+        foreach (var field in fields)
+            if (field.Name == name) return field;
+        return null;
+    }
+
     // Whether a record that leaves the field out breaks its schema: the field has no default, is not optional and takes no
     // Nothing.
     internal static bool Required(GesResolvedField field)

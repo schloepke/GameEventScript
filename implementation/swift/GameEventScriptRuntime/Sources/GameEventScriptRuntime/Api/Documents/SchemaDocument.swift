@@ -31,9 +31,10 @@ public struct GesSchemaDocument {
     ///   concrete schema of the set (``schemaMismatch``), or it breaks the schema, with the `document.*` code, its position and the field path.
     public init(_ text: String, schemas: GesSchemaSet, expected: [String]) throws(GesDocumentError) {
         let syntax = GesDocumentReader.read(text, names: true)
-        var value: GesValue
+        // Bare names have their values once the check gave them.
+        var value = GesValue.nothing
         do {
-            value = try GesDocumentReading.read(syntax).0
+            if syntax.hasNames { try GesDocumentReading.validate(syntax) } else { value = try GesDocumentReading.read(syntax).0 }
         } catch let error as GesDocumentError {
             throw error
         } catch {
@@ -56,7 +57,7 @@ public struct GesSchemaDocument {
         if declaration.kind != .schema || declaration.isAbstract {
             throw GesDocumentError(code: Self.schemaMismatch, line: 1, column: 1, message: "The document names :\(name), which is no schema that describes a document.")
         }
-        let chosen: [GesSchemaDocumentCheck.Choice: GesResolvedType]
+        let chosen: GesUnionChoices?
         let names: [Int: GesDocumentNode]
         do {
             (failure, chosen, names, _) = try GesSchemaDocumentCheck.choosing(syntax, declaration, nil, names: schemas.names)
@@ -64,7 +65,6 @@ public struct GesSchemaDocument {
             throw GesDocumentError(code: Self.schemaMismatch, line: 1, column: 1, message: "The schema set cannot check :\(name): \(error).")
         }
         if let failure { throw failure }
-        // Bare names have their values once the check gave them.
         if syntax.hasNames {
             do {
                 value = try GesDocumentReading.read(syntax, names: names).0

@@ -415,7 +415,9 @@ public enum GesHandleStates {
     ) throws -> (GesResolvedDeclaration, GesValue) {
         do {
             let syntax = GesDocumentReader.read(text, names: true)
-            var value = try GesDocumentReading.read(syntax).0
+            // Bare names have their values once the check gave them.
+            var value = GesValue.nothing
+            if syntax.hasNames { try GesDocumentReading.validate(syntax) } else { value = try GesDocumentReading.read(syntax).0 }
             var named: String?
             if case .type(let name) = syntax.schema { named = name }
             guard let declaration = answerDeclaration(type, projection, named) else {

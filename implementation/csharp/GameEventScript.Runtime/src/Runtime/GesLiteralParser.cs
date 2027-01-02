@@ -138,7 +138,6 @@ internal struct GesLiteralParser
 
     private GesValue? ReadTyped(int depth)
     {
-        var formStart = _position;
         if (depth >= MaximumDepth) return Limit("MaxLiteralDepth");
         _position++;
         var name = ReadName();
@@ -159,7 +158,7 @@ internal struct GesLiteralParser
         if (!Consume('(')) return null;
         SkipWhitespace();
         if (builtin is "handler" or "message" && _position < _text.Length && GesText.IsAsciiUpper(_text[_position]))
-            return ReadMessageForm(depth + 1, builtin == "handler", formStart);
+            return ReadMessageForm(depth + 1, builtin == "handler");
         if (builtin == "handlerSet") return ReadHandlerSet();
         if (builtin == "type")
         {
@@ -215,10 +214,10 @@ internal struct GesLiteralParser
             }
             if (count > allowed.FindAll(label => label == "_").Count) return null;
         }
-        return new GesLiteralNode(builtin, labels.ToArray(), values.ToArray(), constructor, formStart).Value;
+        return new GesLiteralNode(builtin, labels.ToArray(), values.ToArray(), constructor).Value;
     }
 
-    private GesValue? ReadMessageForm(int depth, bool handler, int formStart)
+    private GesValue? ReadMessageForm(int depth, bool handler)
     {
         if (handler)
         {
@@ -258,7 +257,7 @@ internal struct GesLiteralParser
             }
         }
         SkipWhitespace();
-        GesValue result = new GesLiteralNode("@message:" + name, labels.ToArray(), values.ToArray(), null, formStart).Value;
+        GesValue result = new GesLiteralNode("@message:" + name, labels.ToArray(), values.ToArray()).Value;
         if (_text.AsSpan(_position).StartsWith("with".AsSpan(), StringComparison.Ordinal))
         {
             _position += 4;
@@ -270,7 +269,7 @@ internal struct GesLiteralParser
                 tags.Add(tag);
                 SkipWhitespace();
             } while (Consume(','));
-            result = Tagged(result, tags, formStart);
+            result = Tagged(result, tags);
         }
         if (Consume(')')) return result;
         return null;
@@ -325,11 +324,11 @@ internal struct GesLiteralParser
         return GesHandlerSetValue.FromOwned(signatures.ToArray()) is { } set ? GesValue.GesHandlerSet(set) : null;
     }
 
-    private static GesValue Tagged(GesValue message, List<GesValue> tags, int formStart)
+    private static GesValue Tagged(GesValue message, List<GesValue> tags)
     {
         var list = new GesValue();
         list.SetList(tags.ToArray());
-        return new GesLiteralNode("message", ["_", "tags"], [message, list], null, formStart).Value;
+        return new GesLiteralNode("message", ["_", "tags"], [message, list]).Value;
     }
 
     // Callers skip any permitted whitespace first; a type name follows its `:` directly, like the source type token.

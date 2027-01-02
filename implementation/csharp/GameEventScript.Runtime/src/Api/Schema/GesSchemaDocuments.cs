@@ -69,8 +69,8 @@ public static class GesSchemaDocuments
         var syntax = GesDocumentReader.Read(text, names: true, maximumInputScalars: limits.Scalars, maximumItems: limits.Items);
         try
         {
-            // Reads the values too, so that a form that constructs nothing is an error here as well.
-            GesDocumentReading.Read(syntax, out _);
+            // A form that constructs nothing is an error here as well.
+            GesDocumentReading.Validate(syntax);
         }
         catch (GesDocumentException exception)
         {

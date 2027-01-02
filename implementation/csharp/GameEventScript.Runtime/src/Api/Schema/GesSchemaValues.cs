@@ -990,77 +990,87 @@ public static class GesSchemaValues
 
     // A checked document writes a Box as the Map of its corners, a Poly as the List of its points and a Disc as the Map of its
     // centre and radius, since documents have no geometry literal; this gives them the geometry library's values, as the
-    // schema's fields and their alternatives expect. `chosen` holds the alternative that held for each union of several by the
-    // exact path of its value, so that a value takes the alternative the check chose rather than the first one its shape fits;
-    // a Map of a chosen schema alternative becomes a Record of that schema, which a model reads as that alternative.
-    internal static GesValue DocumentShapes(GesResolvedDeclaration schema, GesValue value, IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen = null)
-        => DocumentShapes(schema, value, "", chosen is { Count: 0 } ? null : chosen, value.CustomTypeName);
+    // schema's fields and their alternatives expect. `chosen` holds the alternative that held for each union of several at the
+    // place of its value, so that a value takes the alternative the check chose rather than the first one its shape fits;
+    // a Map of a chosen schema alternative becomes a Record of that schema, which a model reads as that alternative. A value
+    // whose shape stays is given back as it is.
+    internal static GesValue DocumentShapes(GesResolvedDeclaration schema, GesValue value, GesUnionChoices? chosen = null)
+        => DocumentShapes(schema, value, chosen, value.CustomTypeName);
 
-    private static GesValue DocumentShapes(GesResolvedDeclaration schema, GesValue value, string position, IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen, string? name)
+    private static GesValue DocumentShapes(GesResolvedDeclaration schema, GesValue value, GesUnionChoices? chosen, string? name)
     {
         if (value.AsMap() is not { } map) return value;
-        var keys = new string[map.Length];
-        var values = new GesValue[map.Length];
+        GesValue[]? values = null;
         for (var index = 0; index < map.Length; index++)
         {
-            keys[index] = map.KeyAt(index);
+            if (GesSchemaRules.Field(schema.Fields, map.KeyAt(index)) is not { } field) continue;
             var entry = map.ValueAt(index);
-            var field = Array.Find(schema.Fields, candidate => candidate.Name == keys[index]);
-            // Positions only name the alternatives a check chose; without any, none is written.
-            values[index] = field is null ? entry : DocumentShape(field.Alternatives, entry, chosen is null ? "" : GesSchemaDocumentCheck.Join(position, field.Name), chosen);
+            var shaped = DocumentShape(field.Alternatives, entry, chosen?.FindField(field.Name));
+            if (!shaped.IsIdentical(in entry)) (values ??= map.ValueList.AsSpan().ToArray())[index] = shaped;
         }
 
-        return name is not null ? GesValue.GesRecord(name, keys, values) : GesValue.GesMap(keys, values);
+        if (values is null && name == value.CustomTypeName) return value;
+        if (values is not null) map = map.WithValues(values);
+        if (name is null) return GesValue.GesMap(map);
+        var record = new GesValue();
+        record.SetRecord(name, map);
+        return record;
     }
 
-    internal static GesValue DocumentShape(GesResolvedType[] alternatives, GesValue value, string position, IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen)
+    // The items of a List or the values of a Map as their element shapes them; null when all stay.
+    private static GesValue[]? DocumentShapes(GesResolvedType[] element, GesValue[] items, GesValueMap? map, GesUnionChoices? chosen)
     {
-        GesResolvedType? held = null;
-        var candidates = chosen is not null && chosen.TryGetValue((position, alternatives), out held) ? [held] : alternatives;
-        foreach (var type in candidates)
+        GesValue[]? shapes = null;
+        for (var index = 0; index < items.Length; index++)
         {
-            switch (type.Kind)
-            {
-                case GesSchemaTypeKind.Box when value.AsMap() is { Length: 2 } corners && corners.Get("lower") is { } lower && corners.Get("upper") is { } upper
-                    && GesPoint.FromValue(lower, type.Unit) is { } low && GesPoint.FromValue(upper, type.Unit) is { } high:
-                    return new GesBox(low, high).ToValue(type.Unit);
-                case GesSchemaTypeKind.Poly when value.ValueKind == GesBytecodeTypeKind.List && Points(value.AsList(), type.Unit) is { } points:
-                    return new GesPoly(points).ToValue(type.Unit);
-                case GesSchemaTypeKind.Disc when value.AsMap() is { Length: 2 } parts && parts.Get("center") is { } center && parts.Get("radius") is { } radius
-                    && GesPoint.FromValue(center, type.Unit) is { } middle && radius.ValueKind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float && radius.ValueUnit == type.Unit:
-                    return new GesDisc(middle, radius.AsNumber()).ToValue(type.Unit);
-                case GesSchemaTypeKind.List when type.Element is { } element && value.ValueKind == GesBytecodeTypeKind.List:
-                    var list = value.AsList();
-                    var shaped = new GesValue[list.Length];
-                    for (var index = 0; index < shaped.Length; index++) shaped[index] = DocumentShape(element, list[index], chosen is null ? "" : GesSchemaDocumentCheck.Element(position, index), chosen);
-                    return GesValue.GesList(shaped);
-                case GesSchemaTypeKind.Map when type.Handle is not null && type.Element is { } values && value.AsMap() is { } entries && value.CustomTypeName is null:
-                {
-                    var keys = new GesValue[entries.Length];
-                    var shapedValues = new GesValue[entries.Length];
-                    for (var index = 0; index < keys.Length; index++)
-                    {
-                        keys[index] = entries.KeyValueAt(index);
-                        var entry = chosen is null ? "" : entries.HandleKey(index) is { } handle ? GesSchemaDocumentCheck.Entry(position, handle) : GesSchemaDocumentCheck.Element(position, index);
-                        shapedValues[index] = DocumentShape(values, entries.ValueAt(index), chosen is null ? "" : GesSchemaDocumentCheck.Join(entry, "value"), chosen);
-                    }
-
-                    return GesValue.GesMapOfKeys(keys, shapedValues);
-                }
-                case GesSchemaTypeKind.Failure when type.Details is { } details && value.FailureDetails is { IsNothing: false } described:
-                    return GesValue.Failure(value.FailureTag!, DocumentShape(details, described, chosen is null ? "" : GesSchemaDocumentCheck.Join(position, "details"), chosen));
-                case GesSchemaTypeKind.Reference when value.AsMap() is not null && (value.CustomTypeName is not { } name || name == type.ReferenceName):
-                    return DocumentShapes(type.Reference!, value, position, chosen, held is null ? value.CustomTypeName : type.ReferenceName);
-                // A Text alternative before a date and time one keeps the text.
-                case GesSchemaTypeKind.Text when value.ValueKind == GesBytecodeTypeKind.Text:
-                    return value;
-                // A date and time field reads its quoted ISO text (specs/Documents.md#type-directed-values).
-                case var temporal when GesSchemaTypeNames.IsTemporal(temporal) && value.ValueKind == GesBytecodeTypeKind.Text && TemporalValue(temporal, value.AsText()) is { IsNothing: false } read:
-                    return read;
-            }
+            var place = chosen is null ? null
+                : map is null ? chosen.FindElement(index)
+                : (map.HandleKey(index) is { } handle ? chosen.FindEntry(handle) : chosen.FindElement(index))?.FindField("value");
+            var shaped = DocumentShape(element, items[index], place);
+            if (!shaped.IsIdentical(in items[index])) (shapes ??= items.AsSpan().ToArray())[index] = shaped;
         }
 
+        return shapes;
+    }
+
+    internal static GesValue DocumentShape(GesResolvedType[] alternatives, GesValue value, GesUnionChoices? chosen)
+    {
+        if (chosen?.Chosen(alternatives) is { } held) return DocumentShape(held, in value, chosen, true) ?? value;
+        foreach (var type in alternatives)
+            if (DocumentShape(type, in value, chosen, false) is { } shaped) return shaped;
         return value;
+    }
+
+    // The value as a document of one type writes it, or null when the type does not take it or leaves it as it is.
+    private static GesValue? DocumentShape(GesResolvedType type, in GesValue value, GesUnionChoices? chosen, bool isHeld)
+    {
+        switch (type.Kind)
+        {
+            case GesSchemaTypeKind.Box when value.AsMap() is { Length: 2 } corners && corners.Get("lower") is { } lower && corners.Get("upper") is { } upper
+                && GesPoint.FromValue(lower, type.Unit) is { } low && GesPoint.FromValue(upper, type.Unit) is { } high:
+                return new GesBox(low, high).ToValue(type.Unit);
+            case GesSchemaTypeKind.Poly when value.ValueKind == GesBytecodeTypeKind.List && Points(value.AsList(), type.Unit) is { } points:
+                return new GesPoly(points).ToValue(type.Unit);
+            case GesSchemaTypeKind.Disc when value.AsMap() is { Length: 2 } parts && parts.Get("center") is { } center && parts.Get("radius") is { } radius
+                && GesPoint.FromValue(center, type.Unit) is { } middle && radius.ValueKind is GesBytecodeTypeKind.Integer or GesBytecodeTypeKind.Float && radius.ValueUnit == type.Unit:
+                return new GesDisc(middle, radius.AsNumber()).ToValue(type.Unit);
+            case GesSchemaTypeKind.List when type.Element is { } element && value.Kind == GesBytecodeTypeKind.List && value.ObjectValue is GesValue[] items:
+                return DocumentShapes(element, items, null, chosen) is { } list ? GesValue.GesList(list) : value;
+            case GesSchemaTypeKind.Map when type.Handle is not null && type.Element is { } element && value.AsMap() is { } entries && value.CustomTypeName is null:
+                return DocumentShapes(element, entries.ValueList, entries, chosen) is { } values ? GesValue.GesMap(entries.WithValues(values)) : value;
+            case GesSchemaTypeKind.Failure when type.Details is { } details && value.FailureDetails is { IsNothing: false } described:
+                return GesValue.Failure(value.FailureTag!, DocumentShape(details, described, chosen?.FindField("details")));
+            case GesSchemaTypeKind.Reference when value.AsMap() is not null && (value.CustomTypeName is not { } name || name == type.ReferenceName):
+                return DocumentShapes(type.Reference!, value, chosen, isHeld ? type.ReferenceName : value.CustomTypeName);
+            // A Text alternative before a date and time one keeps the text.
+            case GesSchemaTypeKind.Text when value.ValueKind == GesBytecodeTypeKind.Text:
+                return value;
+            // A date and time field reads its quoted ISO text (specs/Documents.md#type-directed-values).
+            case var temporal when GesSchemaTypeNames.IsTemporal(temporal) && value.ValueKind == GesBytecodeTypeKind.Text && TemporalValue(temporal, value.AsText()) is { IsNothing: false } read:
+                return read;
+            default:
+                return null;
+        }
     }
 
     // The Points of a document Poly in the field's unit, or null when an item is no such Point.
@@ -1212,7 +1222,7 @@ public static class GesSchemaValues
     }
 
     // Adds the computed fields in order, each reading the fields and the computed fields before it, as a script record does.
-    private static void Derive(GesResolvedComputed[] computed, List<string> keys, List<GesValue> values)
+    internal static void Derive(GesResolvedComputed[] computed, List<string> keys, List<GesValue> values)
     {
         var scope = new RecordScope(keys, values);
         foreach (var field in computed)
@@ -2028,7 +2038,7 @@ public static class GesSchemaValues
             if (absent) return GesChangeBase.Absent;
             value = held.Kind == GesBytecodeTypeKind.Nothing && declared.Marker == GesSchemaFieldMarker.Optional && !KeepsFailure(declared.Alternatives, in held)
                 ? default
-                : StateElement(declared.Alternatives, FillState(declared, held), declared.Name, "", type.Declarations, null, false, stateSchema.Scope);
+                : new GesStateNormalizer(type.Declarations, false, stateSchema.Scope).Field(declared, FillState(declared, held));
             if (index > 0)
             {
                 if (value.ValueKind != GesBytecodeTypeKind.List) return null;
@@ -2076,41 +2086,10 @@ public static class GesSchemaValues
         GesResolvedDeclaration schema,
         GesValue value,
         IReadOnlyDictionary<string, GesResolvedDeclaration> declarations,
-        IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen,
+        GesUnionChoices? chosen,
         bool derive = false,
         GesFileScope? raw = null)
-        => NormalizeState(schema, value, "", "", declarations, chosen is { Count: 0 } ? null : chosen, derive, raw);
-
-    private static GesValue NormalizeState(
-        GesResolvedDeclaration schema,
-        GesValue value,
-        string path,
-        string position,
-        IReadOnlyDictionary<string, GesResolvedDeclaration> declarations,
-        IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen,
-        bool derive,
-        GesFileScope? raw)
-    {
-        if (value.AsMap() is not { } fields) throw new GesWireException(GesWireException.TypeMismatch, path);
-        var keys = new List<string>(schema.Fields.Length);
-        var values = new List<GesValue>(schema.Fields.Length);
-        foreach (var field in schema.Fields)
-        {
-            var fieldPath = path.Length == 0 ? field.Name : path + "." + field.Name;
-            if (!HeldState(schema, field, fields, out var held))
-            {
-                if (field.Marker == GesSchemaFieldMarker.Optional) continue;
-                if (raw is not null || !GesSchemaRules.KeepsNothing(field)) throw new GesWireException(GesWireException.MissingField, fieldPath);
-            }
-
-            if (held.Kind == GesBytecodeTypeKind.Nothing && field.Marker == GesSchemaFieldMarker.Optional && !KeepsFailure(field.Alternatives, in held)) continue;
-            keys.Add(field.Name);
-            values.Add(StateElement(field.Alternatives, FillState(field, held), fieldPath, chosen is null ? "" : GesSchemaDocumentCheck.Join(position, field.Name), declarations, chosen, derive, raw));
-        }
-
-        if (derive && schema.Computed.Length > 0) Derive(schema.Computed, keys, values);
-        return GesValue.GesRecord(schema.Name, keys.ToArray(), values.ToArray());
-    }
+        => new GesStateNormalizer(declarations, derive, raw).Record(schema, in value, chosen);
 
     // Whether a value is a failure that the alternatives keep, rather than a nothing.
     internal static bool KeepsFailure(GesResolvedType[] alternatives, in GesValue value) => value.IsFailure && GesSchemaRules.FailureType(alternatives) is not null;
@@ -2217,7 +2196,7 @@ public static class GesSchemaValues
                     value = default;
                     return false;
                 case { Kind: GesSchemaDefaultKind.Field } fallback:
-                    var sibling = Array.Find(schema.Fields, candidate => candidate.Name == fallback.Name);
+                    var sibling = GesSchemaRules.Field(schema.Fields, fallback.Name);
                     if (sibling is null) break;
                     field = sibling;
                     continue;
@@ -2262,7 +2241,7 @@ public static class GesSchemaValues
     {
         try
         {
-            return StateElement(alternatives, value, "", "", declarations, null, derive, null);
+            return new GesStateNormalizer(declarations, derive, null).Value(alternatives, value, null);
         }
         catch (GesWireException)
         {
@@ -2286,74 +2265,8 @@ public static class GesSchemaValues
         return Literal(fallback, element.Kind == GesSchemaNodeKind.Integer, element.ValueKind == GesSchemaTypeKind.Percentage, element.Unit);
     }
 
-    // Nested Records normalize against their schema, chosen by the Record's name among the alternatives; Lists and Map
-    // values normalize element by element. A value takes the alternative a check chose for it, and an unchecked Map the first
-    // that holds it.
-    private static GesValue StateElement(
-        GesResolvedType[] alternatives,
-        GesValue value,
-        string path,
-        string position,
-        IReadOnlyDictionary<string, GesResolvedDeclaration> declarations,
-        IReadOnlyDictionary<(string Position, GesResolvedType[] Alternatives), GesResolvedType>? chosen,
-        bool derive,
-        GesFileScope? raw)
-    {
-        if (value.Kind == GesBytecodeTypeKind.Nothing)
-        {
-            if (!value.IsFailure) return value;
-            if (GesSchemaRules.FailureType(alternatives) is not { } reasons) return default;
-            if (value.FailureDetails is not { IsNothing: false } described) return value;
-            return GesValue.Failure(value.FailureTag!, reasons.Details is null
-                ? described.WithoutFailures()
-                : StateElement(reasons.Details, described, path + ".details", chosen is null ? "" : GesSchemaDocumentCheck.Join(position, "details"), declarations, chosen, derive, raw));
-        }
-
-        GesResolvedType? taken = null;
-        chosen?.TryGetValue((position, alternatives), out taken);
-        if (raw is not null && TakesMapInSeveral(alternatives, value)) taken = FirstHolding(alternatives, value, raw);
-        foreach (var type in taken is null ? alternatives : [taken])
-        {
-            switch (type.Kind)
-            {
-                case GesSchemaTypeKind.Reference when type.Reference is { } reference && value.AsMap() is not null:
-                {
-                    var declaration = reference;
-                    if (value.CustomTypeName is { } name && name != reference.Name && declarations.TryGetValue(name, out var named)) declaration = named;
-                    if (declaration.Kind == GesSchemaKind.Schema && !declaration.Abstract) return NormalizeState(declaration, value, path, position, declarations, chosen, derive, raw);
-                    break;
-                }
-                case GesSchemaTypeKind.List when type.Element is { } element && value.Kind == GesBytecodeTypeKind.List && value.ObjectValue is GesValue[] items:
-                {
-                    var normalized = new GesValue[items.Length];
-                    for (var index = 0; index < items.Length; index++)
-                        normalized[index] = StateElement(element, items[index], path + "[]", chosen is null ? "" : GesSchemaDocumentCheck.Element(position, index), declarations, chosen, derive, raw);
-                    return GesValue.GesList(normalized);
-                }
-                case GesSchemaTypeKind.Map when type.Element is { } mapElement && value.AsMap() is { } map && value.CustomTypeName is null:
-                {
-                    var keys = new GesValue[map.Length];
-                    var values = new GesValue[map.Length];
-                    for (var index = 0; index < map.Length; index++)
-                    {
-                        keys[index] = map.KeyValueAt(index);
-                        var entry = chosen is null ? "" : map.HandleKey(index) is { } handle ? GesSchemaDocumentCheck.Entry(position, handle) : GesSchemaDocumentCheck.Element(position, index);
-                        values[index] = StateElement(mapElement, map.ValueAt(index), path + "[]", chosen is null ? "" : GesSchemaDocumentCheck.Join(entry, "value"), declarations, chosen, derive, raw);
-                    }
-
-                    return GesValue.GesMapOfKeys(keys, values);
-                }
-            }
-        }
-
-        // A field that only takes Records accepts no other value; other values are hashed as they are.
-        if (value.AsMap() is null && Array.TrueForAll(alternatives, type => type.Kind == GesSchemaTypeKind.Reference))
-            throw new GesWireException(GesWireException.TypeMismatch, path);
-        return value.WithoutFailures();
-    }
-
     // The first alternative that holds a value, or null.
-    private static GesResolvedType? FirstHolding(GesResolvedType[] alternatives, GesValue value, GesFileScope scope)
+    internal static GesResolvedType? FirstHolding(GesResolvedType[] alternatives, GesValue value, GesFileScope scope)
     {
         foreach (var type in alternatives)
             if (GameEventScript.Runtime.Vm.GesSchemaValueCheck.Holds(type, value, scope)) return type;

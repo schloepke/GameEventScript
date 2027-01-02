@@ -41,6 +41,22 @@ public sealed class GesValueMap : IEnumerable<KeyValuePair<string, GesValue>>
         Array.Sort(_keys, _values, GesText.ScalarComparer);
     }
 
+    // The entries of unique Text keys in any order. The map keeps `values`, which it may reorder, and copies the keys.
+    internal static GesValueMap OfUnique(string[] keys, GesValue[] values)
+    {
+        if (keys.Length == 0) return Empty;
+        var sorted = keys.AsSpan().ToArray();
+        var ordered = true;
+        for (var index = 0; index < sorted.Length; index++)
+        {
+            GesText.RequireValidUnicode(sorted[index], nameof(keys));
+            ordered = ordered && (index == 0 || GesText.ScalarComparer.Compare(sorted[index - 1], sorted[index]) < 0);
+        }
+
+        if (!ordered) Array.Sort(sorted, values, GesText.ScalarComparer);
+        return new GesValueMap(sorted, values);
+    }
+
     // Trusted canonical keys with handle keys: unique Text keys in scalar order, then unique handles in handle order,
     // whose values follow those of the Text keys.
     internal GesValueMap(string[] canonicalKeys, GesHandle[] canonicalHandles, GesValue[] values)

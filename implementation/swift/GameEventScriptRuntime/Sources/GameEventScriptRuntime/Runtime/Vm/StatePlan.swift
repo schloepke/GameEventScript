@@ -915,7 +915,7 @@ private struct GesStateWalk {
     private mutating func geometry(_ state: UnsafePointer<GesValue>, _ node: UnsafePointer<GesStatePlan.Node>) -> Outcome {
         guard node.pointee.type._withUnsafeGuaranteedRef({ GesSchemaValueCheck.holds($0, state.pointee, names) }) else { return .fails }
         if state.pointee.kind == .external { return .same }
-        value = GesSchemaValues.documentShape([node.pointee.type.takeUnretainedValue()], state.pointee, "", [:])
+        value = GesSchemaValues.documentShape([node.pointee.type.takeUnretainedValue()], state.pointee, nil)
         return value.kind == .external ? .changed : .unknown
     }
 

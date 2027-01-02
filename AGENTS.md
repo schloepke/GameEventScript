@@ -531,6 +531,11 @@ the form of an id of several values (`GesIdForm`, specs/Schemas.md#ids-of-severa
 values stands in Runtime (C# `GesIdFormValues.cs`, Swift `IdFormValues.swift`);
 the document check leaves the construction of explicit forms to Runtime's document reading.
 
+The document check (C# `GesSchemaDocumentCheck`) returns success or failure in C# and throws nothing for a valid document; a failure keeps
+its place and the parts of its text (`FailureDetail`), which are written only when it is reported. Swift throws. `GesUnionChoices` holds the
+alternatives a check chose as a tree of places; the check, `DocumentShapes` and `GesStateNormalizer` (Runtime/Vm) share it, and a path is
+written only for an error. `GesDocumentReadCostTests` bounds exceptions and bytes of valid documents.
+
 All errors of a schema set are reported at once (specs/Schemas.md#source-errors), in `GesSchemaException.Diagnostics` and `GesSchemaSet.Validate` (Swift `GesSchemaError.diagnostics`,
 `validate(sources:)`), in the phase `Schema`; the other members of the exception describe the first. Loading has three steps: read all sources, link them and collect findings in
 `GesSchemaFindings`, and only without a finding compute canonical forms, hashes and the public objects. So no check of a source may stand in the third step or read what it makes.

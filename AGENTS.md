@@ -13,8 +13,11 @@
 - Independent Python Conformance runner: `conformance/runner`.
 - Internal C# Conformance adapter: `implementation/csharp/GameEventScript.Conformance/adapter`.
 - C# Syntax module (lexer, parser, schema sets, script validation, highlighter): `implementation/csharp/GameEventScript.Syntax`.
+- C# module of the help for editors (completion, hover, definition, uses): `implementation/csharp/GameEventScript.Editing/src`. Internal and not
+  packable; only the C# tool and the Conformance adapter use it.
 - Swift Syntax module, with the same parts: `implementation/swift/GameEventScriptSyntax`.
 - C# CLI tool: `implementation/csharp/GameEventScript.Tool/src`.
+- Language server of the C# CLI (`dotnet ges lsp`): `implementation/csharp/GameEventScript.Tool/src/Lsp`. Contract: `specs/LanguageServer.md`.
 - C# native tests: each module’s `tests` directory; shared test support and
   repository/distribution gates: `implementation/csharp/verification`.
 - Swift Runtime package: `implementation/swift/GameEventScriptRuntime`.
@@ -40,8 +43,8 @@ compiles everything: `test-swift.sh` alone takes about 11 min, `full` an estimat
 
 ```bash
 scripts/verify.sh fast   # while working: docs only ~20 s, one port's module ~20–50 s, Runtime or everything ~2 min
-scripts/verify.sh full   # once per phase or change before its commit, 45 checks, about 10–11 min
-scripts/verify.sh pr     # before opening or updating a pull request: full plus the Website workflow, about 12–13 min
+scripts/verify.sh full   # once per phase or change before its commit, 51 checks, about 17–19 min
+scripts/verify.sh pr     # before opening or updating a pull request: full plus the Website workflow, about 2 min more
 scripts/verify.sh ci     # release, packaging, Linux or Docker changes and before a release
 ```
 
@@ -88,7 +91,8 @@ What each tier runs:
   (`artifacts/swift/conformance-debug`), TypeScript and the cheap gates. It skips
   `test-swift.sh` (Release Conformance, mutants, fuzzing, cross-port generation and
   roundtrips), formatting, the API gate, the runner, adapter and CLI process tests,
-  the guide examples and the controls, and names every skipped check. It runs
+  the guide examples and the controls, and names every skipped check. It runs `test-lsp.py --quick` (about 10 s) for changes of the C# Tool and what it
+  builds on, and `test-editing.py` (about 15 s) for changes of Syntax, Editing and the adapter. It runs
   only the checks its changed files select: those differing between the merge
   base of HEAD with its upstream branch, that is the work not yet pushed (without
   an upstream `origin/main`; or `--changed-since REV`), and the working tree,
@@ -501,6 +505,22 @@ belongs to the CLI or embedding; the portable compiler accepts source text.
   per port; printed layout is not, only the print/read roundtrip.
   `python3 scripts/test-document-roundtrip.py` exchanges printed documents
   between C# and Swift; `test-swift.sh` runs it.
+- A document is read and checked twice where all its errors are asked for (specs/Documents.md#all-errors): the ordinary pass ends at the first error and
+  knows nothing of the other; only when it fails, `ValidateDocument`, `GesDocument.Validate` and `GesStore.Read` run the collecting one. So a sound document
+  pays nothing, and a new check must give the same verdict in both.
+  - **Reading.** `GesDocumentReader.ReadAll`/`ReadStoreAll` (`GesDocumentReaderRecovery.cs`, Swift `DocumentRecovery.swift`) matches all brackets first, goes on with
+    `Recover` and `RecoverPart`, leaves error nodes, and marks containers that may lack something as `Broken`. A new container has to call `Recover` at its failed entries and
+    `Contained` at its end. Text with brackets that do not match gives one error, or two if the first is one of a value.
+  - **Check.** `GesSchemaDocumentErrors.cs` (Swift `SchemaDocumentErrors.swift`) holds what only the collecting check needs. A check of one part passes its failure to `Past` (Swift `part`),
+    which notes it, marks the value unknown and goes on; `_findings` is null in the ordinary pass. A new rule asks `IsUnknown` before it judges a value, `IsBroken` before it
+    misses something and `IsOpen` before it depends on another field. A new kind of alternative says in `Takes` which form it takes.
+  - **Identity.** C# keeps sets of nodes, Swift sets of their start offsets, because its nodes are enums. Values that a form constructs share its start, so a Swift form is noted with
+    `construct`, and nothing below it is marked alone.
+  - **Speed.** The collections of the reader exist twice (`ReadAllOf`, Swift `allOfList`/`allOfMap`) and an unsure answer of a union is a class of its own, because shared code or a
+    field more cost the ordinary pass 3 to 5 % or memory.
+  - **Stores.** `GesStore` repeats the read with `Reading(behind:)`; what hides unknown references is `IsIncomplete` of a type. At most 100 errors per file, `document.moreErrors` counts the rest.
+  - **Tests.** A corpus case with `error` has this error and no other; `errors` is the complete list with ranges (`api/document-errors.md`). After a change of the reader, the recovery or the check run
+    `python3 scripts/test-hidden-findings.py --documents --port csharp --port swift --breaks 60000` and the same with `--mutants 60000`; `test-swift.sh` and C# CI run both with smaller numbers.
 - `[:split on separator]` returns Nothing for empty pieces; whitespace mode
   collapses the specified Unicode White_Space set. No CSV interpretation.
 - Integral Int64-representable Range components normalize to exact integer
@@ -920,7 +940,8 @@ case counts, so adding a case updates them in the same change.
 Public NuGet distribution consists of Runtime, Compiler, CSharpBridge, Syntax, Generator,
 Network and Network.Sockets (net8.0 only; not in the Unity DLL set),
 with one release version and canonical packages below
-`artifacts/csharp/packages/<version>`. Conformance is not packable. CLI NuGet
+`artifacts/csharp/packages/<version>`. Conformance is not packable.
+`GameEventScript.Editing` is not packable either; its DLL is part of the tool packages only. CLI NuGet
 packages are `GameEventScript.Tool` and `GameEventScript.Tool.Aot` plus six RID
 implementation packages. `pack-csharp-tool.py` builds and consumes them locally;
 `csharp_tool_packages.py` owns the release allowlist. The C# Release Candidate
@@ -1231,7 +1252,29 @@ steps changed their output; the same script checks it with timed file edits.
 puts them into `--plan` and the key; an empty List is the option with an empty text. `BuildFile` checks only `set` and unusable entries, the compiler
 the rest. A build prints compile errors without the context Swift's `check` appends (`ToolIO.errorContext`), and an
 error at `imports` or `open` once per step, at a schema once per build (`_schemaErrors` of `BuildCommand`, cleared for each round of `--watch`).
+`headers` steps (specs/Build.md#headers-steps) only check files. With `tracked` they run `git -c core.fsmonitor=false ls-files -z` with
+`GIT_NO_LAZY_FETCH=1` and `GIT_ALLOW_PROTOCOL=none`; without these variables git starts transports that a foreign repository configures. Any other git
+command of the CLIs needs the same proof as the case `headers-foreign` of `test-cli-build.py`.
 `ges schema check` uses `CheckImportSets`.
+`dotnet ges lsp` shows in editors what `ges build --check` reports (specs/LanguageServer.md) and has no rule of its own: a finding of it
+always comes from the code that the commands use. Therefore finding and printing are apart in the C# tool: `BuildReading`, `BuildInputs`
+(`CheckPlan`), `ToolDocumentChecks`, `ToolSchemas`, `ToolStores` and `CompileReport.Check` return `ToolFinding`s and read through `ToolFiles`, which the
+server replaces by the texts of the editor (`LspFiles`); the commands print them. A new check of a command goes into this shared
+code, never into a command or into `Lsp`. The server starts no process, opens no connection and writes no file
+(`TheServerOnlyReads`), and nothing but the protocol reaches its standard output. It keeps a result while neither its question nor a text it read
+changes (`LspMemo`), and the last build file and schemas without errors. `GesSchemaSet.FindAlone` gives the findings of a schema file in no set; only
+the C# Syntax module has it, Swift gets it with its server. `python3 scripts/test-lsp.py` requires equal findings of server and build for
+the projects of `test-cli-build.py` and seeded broken variants, equal findings after typing and in a fresh server, no crash on mutants,
+and runs the packaged VS Code client against the server; `--project DIR --variants N` does the comparison for another project, `--self-test`
+qualifies it. Run it after each change of a command's check, a build step or the server.
+Help while writing (specs/LanguageServer.md#help-while-writing) lives in `GameEventScript.Editing`, which depends on Syntax only, does no I/O and has no
+public type; JSON-RPC, files and the choice of the checks stay in the tool (`LspHelp`, `LspServerHelp`). It has one query: a name of a text has a key of its
+declaration (`GesScriptModel`, `GesSchemaIndex`, `GesDocumentModel`), and hover, definition and uses only ask for keys. No answer is better than a wrong one.
+Syntax keeps trees, notes and resolver of a validation only with the internal `KeepAnalysis`; no host sets it. What `open` forbids goes through
+`VisibleNames` of the resolver and must never show. `python3 scripts/test-editing.py` requires for every name of every valid corpus script the declaration
+the binder gives, and asks broken texts (`--mutants N`) for answers outside the text. A change of scopes or name roles in the binder therefore
+changes `GesScriptText` too. Completion is pinned by `conformance/suites/editing` (kind and capability `editing`, which Swift and TypeScript omit); after a
+change of it insert each offered name at its place and check that no finding about it appears, also in a real project.
 With `--schema` and without `--import`, `check`, `compile`, `run`, the console with `:load`, `:reload` and drafts, `--scenario` and build steps import
 all handle types, external types and extension namespaces of the set, but no messages, because their direction is unknown, and no set of imports.
 `check` and `compile` without `--import`, and `run` always, also import `inbound Main` and `outbound Console by name` from `ges.cli` (`CliImports` of
@@ -1396,8 +1439,11 @@ canonical TextMate JSON and generates TextMate commands and both editors’ snip
 `tools/editors/support` owns completion data and adapter sources. Use `--check`
 and `python3 scripts/test-editor-bundles.py` to verify generated assets and adapters;
 installed bat/batcat adds isolated syntax-engine smoke tests. CLI actions require
-`ges` on the editor PATH. Completion is syntax-only, with no symbol inference or
-Language Server. Website downloads include the Sublime package for editors and bat.
+`ges` on the editor PATH.
+The bundled snippets and completions stay syntax-only. Everything that needs names belongs to the language server, whose findings are always those of
+the build. The VS Code extension starts it (`language-server.js`, `vscode-languageclient` pinned by the lockfile; `.vscodeignore` lists
+what of the packages is shipped, because a pattern with `!` always wins there). `ges.cliPath` has the scope `machine`, so that no workspace chooses the
+program. `scripts/test-vscode-extension.cjs` tests it with a simulated server. Website downloads include the Sublime package for editors and bat.
 The VS Code extension opens `.gesb` files in a scriptless read-only viewer (`gesb-reader.js`,
 `gesb-viewer.js`) that shows structure without validating or decoding instructions;
 `scripts/test-vscode-gesb.cjs` covers it.

@@ -50,19 +50,39 @@ SYMBOLS = {"degree": "°", "meter": "m", "second": "s", "meterPerSecond": "m/s",
            "character": "ch", "meterPerWatt": "m/W"}
 
 
+def lines(text):
+    """The source with one entry of a schema on each line: without comments, a bracketed part or a clause behind a line break on the line of its
+    entry, and the entries of a schema on lines of their own."""
+    text = re.sub(r'("(?:\\.|[^"\\])*")|//[^\n]*', lambda match: match.group(1) or "", text)
+    result, brackets = [], []
+    for part in re.findall(r'"(?:\\.|[^"\\])*"|\s*\n\s*|.', text, re.S):
+        if part in ("(", "[", "{"):
+            brackets.append(part)
+            result.append("{\n" if part == "{" else part)
+        elif part in (")", "]", "}"):
+            brackets.pop()
+            result.append("\n}" if part == "}" else part)
+        elif part == "," and brackets and brackets[-1] == "{":
+            result.append("\n")
+        elif part.isspace() and "\n" in part:
+            result.append(" " if brackets and brackets[-1] != "{" else "\n")
+        else:
+            result.append(part)
+    return re.sub(r"\s*\n\s*(?=\||otherwise\b)", " ", re.sub(r"\s*\n\s*", "\n", "".join(result)))
+
+
 def schemas(formatted):
-    """The schemas of a formatted source: name -> list of (field, type text, computed expression or None). Roles before
+    """The schemas of a source in the form of `lines`: name -> list of (field, type text, computed expression or None). Roles before
     `schema` are dropped, and a let's value replaces its name in the computed expressions."""
     result = {}
     for match in re.finditer(r"(?ms)^(?:[\w(), ]+ )?schema :(\w+) as \{\n(.*?)^\}", formatted):
         fields, lets = [], {}
-        # A field too wide for its line continues one level deeper, with its clauses or alternatives.
-        for line in re.sub(r"\n {4,}", " ", match.group(2)).splitlines():
-            let = re.match(r"\s+let (\w+) be (.*)$", line)
+        for line in match.group(2).splitlines():
+            let = re.match(r"let (\w+) be (.*)$", line)
             if let:
                 lets[let.group(1)] = let.group(2)
                 continue
-            entry = re.match(r"\s+(\w+): (.*)$", line)
+            entry = re.match(r"(\w+): (.*)$", line)
             if not entry:
                 return None
             name, rest = entry.groups()
@@ -77,7 +97,7 @@ def schemas(formatted):
 
 
 def declarations(formatted):
-    """The id types of the handle types of a formatted source, by name, and the names of its tag sets."""
+    """The id types of the handle types of a source in the form of `lines`, by name, and the names of its tag sets."""
     handles = {name: identity for name, identity in re.findall(r"(?m)^handle @(\w+) of :\w+ with id (.*?)(?: versioned by .*)?$", formatted)}
     return handles, set(re.findall(r"(?m)^(?:shared )?tags :(\w+) as ", formatted))
 
@@ -254,7 +274,7 @@ def check(csharp, swift, skipped=None):
                 run = subprocess.run([*csharp, "schema", "format", f"s{index}.gess"], cwd=work, capture_output=True, check=False, timeout=TIMEOUT_SECONDS)
                 if run.returncode != 0:
                     failures.append(f"{case_id}: format failed: {run.stderr.decode('utf-8', 'replace').strip()}")
-                formatted += run.stdout.decode("utf-8")
+                formatted += lines(run.stdout.decode("utf-8")) + "\n"
             declared = schemas(formatted)
             handles, tags = declarations(formatted)
             text, printed = program(declared, root, value, handles, tags) if declared and root in declared else (None, [])
@@ -306,8 +326,12 @@ def self_test():
     assert "handle @P of :HandleState with id :Number\n" in text and "p: @P(1)" in text and printed == ["x"]
     assert spatial(["schema :S as {\n  v: :Vector(m) computed by :Vector(x: 1m, y: 1m)\n}\n"])
     assert not spatial(["schema :S as {\n  vectorX: :Number\n}\n"])
-    declared = schemas("schema :S as {\n  a: :Number\n  b: :Number computed by a * 2\n}\n")
-    assert declared == {"S": [("a", ":Number", None), ("b", ":Number", "a * 2")]}
+    declared = {"S": [("a", ":Number | :Text", None), ("b", ":Number", "a * (1, 2)")]}
+    for text in ("schema :S as {\n  a: :Number | :Text\n  b: :Number computed by a * (1, 2)\n}\n",
+                 "schema :S as { a: :Number | :Text, b: :Number computed by a * (1, 2) } // c\n",
+                 "schema :S as {\n  // }\n  a: :Number\n    | :Text, // c\n\n  b: :Number computed by a * (1,\n    2)\n}\n"):
+        assert schemas(lines(text)) == declared
+    assert schemas(lines("schema :S as { a: :Number }\n")) != declared
     print("Computed field comparison controls passed.")
 
 

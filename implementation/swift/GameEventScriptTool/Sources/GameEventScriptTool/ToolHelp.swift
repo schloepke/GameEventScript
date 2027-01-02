@@ -15,6 +15,7 @@ enum ToolHelp {
           ges run --interactive [--color] [program files ...]
           ges dump <program.gesb> [-o <output.gesa>] [--addresses]
           ges bench <program.gesb> [--entry <name>] [--warmup <count>] [--iterations <count>] [--json]
+          ges format <file|directory> [more ...] [--check] [--indent-size <n>] [--max-line-length <n>] [-q]
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [-q]
           ges document format <data.gesd> [--schema <file.gess> ...] [--blocks] [-o <output.gesd>] [--color]
           ges store export <store.gesd> [more.gesd ...] --schema <file.gess> ... [--format json] [-o <output.json>]
@@ -29,6 +30,7 @@ enum ToolHelp {
           run         Run Main(args), an event scenario, or the event console. Use 'ges run --help' for options.
           dump        Dump a .gesb file as GESA text. Use 'ges dump --help' for options.
           bench       Measure the steady state of a compiled program in this process. Use 'ges bench --help' for options.
+          format      Lay out scripts, schemas and documents in place. Use 'ges format --help' for options.
           document    Check or format GES documents (.gesd). Use 'ges document --help' for options.
           store       Export the entries of GES store files as JSON. Use 'ges store --help' for options.
           schema      Check, format or hash GES schemas (.gess), dump binary data, and generate code. Use 'ges schema --help' for options.
@@ -474,6 +476,37 @@ enum ToolHelp {
         An invalid command or missing/ambiguous module is recoverable but makes the final
         session exit code 1, like other rejected console commands.
         """#
+    static let format = #"""
+        Usage:
+          ges format <file|directory> [more ...] [--check] [-q]
+                     [--indent-style space|tab] [--indent-size <n>] [--tab-width <n>]
+                     [--max-line-length <n>|off] [--end-of-line lf|crlf|cr]
+                     [--insert-final-newline true|false]
+
+        Lay out scripts (.ges), schemas (.gess) and documents (.gesd) in place. Only white
+        space and line breaks change; words, comments, their order and the line breaks of
+        the author stay. Of a directory all files of these kinds are formatted, those of its
+        folders included; names that start with a dot and symbolic links are skipped. A file
+        with syntax errors stays as it is, its errors are reported and the exit code is 1.
+
+        Options:
+          --check              Change nothing; name each file that is not formatted and end
+                               with exit code 1 if there is one.
+          --indent-style <s>   Indent with 'space' or 'tab'.
+          --indent-size <n>    Columns of one level: 4 in scripts, 2 in schemas and documents.
+          --tab-width <n>      Columns of a tab; the indent size without it.
+          --max-line-length <n> Break lines that are longer, 'off' breaks none (the default).
+          --end-of-line <e>    End lines with 'lf' (the default), 'crlf' or 'cr'.
+          --insert-final-newline <b> End the last line too: 'true' (the default) or 'false'.
+          -q, --quiet          Hide the report of what was formatted.
+          -h, --help           Show this help.
+          --                   Treat remaining arguments as file names.
+
+        Without an option the '.editorconfig' files above a file decide, by its standard keys
+        of the same names (indent_style, indent_size, tab_width, max_line_length, end_of_line,
+        insert_final_newline), and without them the defaults. Every other key is ignored.
+        """#
+
     static let document = #"""
         Usage:
           ges document check <data.gesd> [more.gesd ...] [--schema <file.gess> ...] [--param <name>=<literal> ...] [-q]
@@ -482,15 +515,15 @@ enum ToolHelp {
 
         Commands:
           check   Read GES documents and report every error with its line and column.
-          format  Print a GES document in the recommended layout.
+          format  Print a GES document as 'ges format' lays it out.
 
         Options:
-          --schema <file.gess> Check each document against the schema its header names, or
-                               format it as that check reads it; repeatable.
+          --schema <file.gess> Check each document against the schema its header names, in
+                               format before it is laid out; repeatable.
           --param <n>=<v>      Check against the schemas of --schema with the parameter n bound to
                                the literal v, such as worldWidth=2000m; repeatable.
-          --blocks             With a schema, format records of schemas with a block form
-                               as blocks where they read back as the same records.
+          --blocks             With a schema, print the document anew with records of schemas
+                               with a block form as blocks where they read back as the same.
           --program <file>     Read the internal stores of this Program: sources are compiled
                                together, .gesb files are read; repeatable.
           --store @<Type>      Read only this handle type from the store files; repeatable.
@@ -501,13 +534,13 @@ enum ToolHelp {
           --                   Treat remaining arguments as file names.
 
         Reading follows the strict document rules: unquoted Text, duplicate keys and
-        invalid literals are errors. Formatting drops comments and layout but keeps the
-        entry order of every Map; the output reads back to an equal document. An existing
-        output file is replaced only after successful reading. The schema reference is
-        kept; without --schema, schema files are not read and bare names are errors. With --schema, format checks a document
-        with a header against its schema first and writes the values its fields read by
-        name bare and nested records as Maps; with --blocks, records of schemas with a
-        block form as blocks wherever reading the block back gives the same record.
+        invalid literals are errors. Formatting changes only white space and line breaks, by
+        the '.editorconfig' files above the document; comments stay. An existing output file is
+        replaced only after successful reading. With --blocks the document is printed anew in
+        the recommended layout: entries keep their order, values its fields read by name are
+        written bare, and records of schemas with a block form as blocks wherever reading the
+        block back gives the same record. A document with comments, which would be lost, is
+        refused (format.comment).
 
         With --schema, check reads the given files as one schema set and checks every
         document with a header against its schema: :Schema(:Name) names a schema of the

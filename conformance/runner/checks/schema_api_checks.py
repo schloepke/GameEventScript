@@ -253,7 +253,7 @@ def prepare(case):
         raise InvalidDocument('Schema API requires no GES source, Steps or assembler')
     numeric_checks.options(case)
     raw = case.metadata.get('schemaApi')
-    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'externals', 'importSets', 'modules', 'checkExtensions', 'checkExternalTypes', 'checkImportSets', 'checkMessages', 'format', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
+    closed(raw, {'sources', 'root', 'parameters', 'bind', 'encode', 'encodeExternal', 'baselineExternal', 'externalFields', 'failingField', 'baselineFailingField', 'failingCode', 'encodeBuffer', 'baseline', 'decode', 'decodeLimit', 'key', 'complete', 'dump', 'dumpBaseline', 'deltaEncode', 'deltaDecode', 'describe', 'extensions', 'externals', 'importSets', 'modules', 'checkExtensions', 'checkExternalTypes', 'checkImportSets', 'checkMessages', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema API input')
     sources = raw.get('sources')
     if not isinstance(sources, list) or not sources or any(not isinstance(s, str) for s in sources):
         raise InvalidDocument('Schema API requires source texts')
@@ -265,9 +265,9 @@ def prepare(case):
         raise InvalidDocument('Invalid bind flag')
     if 'describe' in raw and (raw['describe'] is not True or 'root' not in raw):
         raise InvalidDocument('A description requires a root')
-    for flag in ('extensions', 'externals', 'importSets', 'modules', 'checkImportSets', 'format'):
+    for flag in ('extensions', 'externals', 'importSets', 'modules', 'checkImportSets'):
         if flag in raw and raw[flag] is not True:
-            raise InvalidDocument('The extensions, externals, importSets, modules, checkImportSets and format flags are true or absent')
+            raise InvalidDocument('The extensions, externals, importSets, modules and checkImportSets flags are true or absent')
     if ('encode' in raw or 'decode' in raw or 'key' in raw or 'complete' in raw or 'dump' in raw or 'deltaEncode' in raw or 'deltaDecode' in raw) and 'root' not in raw:
         raise InvalidDocument('Encoding requires a root')
     external_inputs(raw)
@@ -318,7 +318,6 @@ def prepare(case):
         'checkExternalTypes': external_checks(raw['checkExternalTypes']) if 'checkExternalTypes' in raw else None,
         'checkImportSets': raw.get('checkImportSets', False),
         'checkMessages': message_checks(raw) if 'checkMessages' in raw else None,
-        'format': raw.get('format', False),
         'document': text(raw['document'], 'document') if 'document' in raw else None,
         'readDocument': read_document(raw['readDocument']) if 'readDocument' in raw else None,
         'network': text(raw['network'], 'network') if 'network' in raw else None,
@@ -332,7 +331,7 @@ def prepare(case):
     }
     closed(case.expected, {'gesBlock', 'schema'}, 'schema expectation')
     expected = case.expected.get('schema')
-    closed(expected, {'error', 'errors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
+    closed(expected, {'error', 'errors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'messageIssues', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema result')
     if not expected:
         raise InvalidDocument('Schema expectation requires a result')
     if 'error' in expected:
@@ -469,8 +468,8 @@ def prepare(case):
             hexadecimal(expected['completed']['bytes'])
     if 'description' in expected and not request['describe']:
         raise InvalidDocument('A description expectation requires describe')
-    if not {'error', 'errors'} & set(expected) and (('extensions' in expected) != request['extensions'] or ('externals' in expected) != request['externals'] or ('importSets' in expected) != request['importSets'] or ('modules' in expected) != request['modules'] or ('importSetIssues' in expected) != request['checkImportSets'] or ('formatted' in expected) != request['format']):
-        raise InvalidDocument('The extensions, externals, importSets, modules, checkImportSets and format flags expect exactly their results')
+    if not {'error', 'errors'} & set(expected) and (('extensions' in expected) != request['extensions'] or ('externals' in expected) != request['externals'] or ('importSets' in expected) != request['importSets'] or ('modules' in expected) != request['modules'] or ('importSetIssues' in expected) != request['checkImportSets']):
+        raise InvalidDocument('The extensions, externals, importSets, modules and checkImportSets flags expect exactly their results')
     if 'importSetIssues' in expected:
         error_list(expected['importSetIssues'], IMPORT_CODE)
     if 'modules' in expected:
@@ -514,8 +513,6 @@ def prepare(case):
         for issues in lists:
             for issue in issues:
                 message_issue(issue)
-    if 'formatted' in expected and (not isinstance(expected['formatted'], list) or [type(item) for item in expected['formatted']] != [str] * len(sources)):
-        raise InvalidDocument('Every source has its formatted text')
     if 'dump' in expected:
         if request['dump'] is None:
             raise InvalidDocument('A dump expectation requires dump data')
@@ -890,7 +887,7 @@ def compare(case, observed, codec=False):
     if set(observed) != {'status', 'schema'} or observed['status'] != 'ok':
         raise InvalidDocument('Invalid schema API outcome')
     actual = observed['schema']
-    closed(actual, {'error', 'errors', 'syntaxErrors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'messageIssues', 'formatted', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
+    closed(actual, {'error', 'errors', 'syntaxErrors', 'canonical', 'hash', 'bindingHash', 'maxByteCount', 'encoded', 'decoded', 'deltaEncoded', 'deltaDecoded', 'key', 'completed', 'dump', 'description', 'extensions', 'externals', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'messageIssues', 'document', 'readDocument', 'network', 'handle', 'contentHash', 'changeBase', 'store', 'visible', 'leases', 'ids'}, 'schema observation')
     expected = case.expected['schema']
     if codec:
         expected = {key: expected[key] for key in ('encoded', 'decoded', 'changeBase', 'ids') if key in expected}
@@ -910,7 +907,7 @@ def compare(case, observed, codec=False):
     if 'error' in actual:
         differ('error', None, actual['error'])
         return 'failed', differences
-    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'formatted', 'network', 'handle', 'visible', 'changeBase', 'leases'):
+    for key in ('canonical', 'hash', 'bindingHash', 'maxByteCount', 'key', 'dump', 'description', 'importSets', 'modules', 'extensionIssues', 'externalIssues', 'importSetIssues', 'network', 'handle', 'visible', 'changeBase', 'leases'):
         if key in expected and actual.get(key) != expected[key]:
             differ(key, expected[key], actual.get(key))
     # Each extension and external type in declared order; an expectation may leave out keys of an entry, but no entry.

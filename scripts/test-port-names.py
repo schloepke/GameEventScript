@@ -119,11 +119,14 @@ class PortNameTests(unittest.TestCase):
         self.assertNotIn(("only", "csharp", "Runtime", "IsExternalInit"), findings)
         self.assertNotIn(("prefix", "csharp", "Compiler", "IsExternalInit"), findings)
 
-    def test_module_of_one_port_follows_every_rule_but_parity(self):
+    def test_module_in_which_one_port_is_ahead_needs_parity_in_shared_files(self):
         self.workspace.csharp("Editing", "Editor.cs", "namespace GameEventScript.Editing;\n\ninternal sealed class GesEditor { }\ninternal sealed class Helper { }\n")
         self.assertEqual({("prefix", "csharp", "Editing", "Helper")}, self.workspace.findings())
+        self.workspace.csharp("Editing", "Layout.cs", "namespace GameEventScript.Editing;\n\ninternal sealed class GesLayout { }\ninternal sealed class GesLayoutToken { }\n")
+        self.workspace.swift("Editing", "Layout.swift", "struct GesLayout {}\nstruct GesOther {}\n")
+        self.assertEqual({("prefix", "csharp", "Editing", "Helper"), ("only", "csharp", "Editing", "GesLayoutToken"), ("only", "swift", "Editing", "GesOther")}, self.workspace.findings())
         self.workspace.swift("Editing", "Editor.swift", "struct GesEditor {}\n")
-        self.assertIn("ONE_PORT", " ".join(finding[3] for finding in self.workspace.findings()))
+        self.assertIn("AHEAD", " ".join(finding[3] for finding in self.workspace.findings()))
 
     def test_module_placement_is_part_of_parity(self):
         self.workspace.csharp("Runtime", "Options.cs", "namespace GameEventScript.Api;\n\npublic enum GesDebugInfoOptions { }\n")

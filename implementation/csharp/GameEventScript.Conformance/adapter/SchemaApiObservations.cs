@@ -44,7 +44,6 @@ internal static class SchemaApiObservations
             "checkExternalTypes",
             "checkImportSets",
             "checkMessages",
-            "format",
             "document",
             "readDocument",
             "network",
@@ -123,7 +122,6 @@ internal static class SchemaApiObservations
             if (input.GetProperty("checkExtensions") is { ValueKind: JsonValueKind.Array } checks) result["extensionIssues"] = checks.EnumerateArray().Select(check => CheckExtensions(set, check)).ToArray();
             if (input.GetProperty("checkExternalTypes") is { ValueKind: JsonValueKind.Array } types) result["externalIssues"] = types.EnumerateArray().Select(check => CheckExternalTypes(set, check)).ToArray();
             if (input.GetProperty("checkImportSets").GetBoolean()) result["importSetIssues"] = set.CheckImportSets().Select(Describe).ToArray();
-            if (input.GetProperty("format").GetBoolean()) result["formatted"] = sources.Select(source => GesSchemaFormatter.Print(GesSchemaSourceReader.Read(source.Text))).ToArray();
             var parameters = new GesSchemaParameters();
             foreach (var parameter in input.GetProperty("parameters").EnumerateArray())
             {

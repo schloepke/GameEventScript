@@ -398,11 +398,15 @@ extension GesSyntaxBinder {
     func clamp(_ clamp: GesSyntaxNode) throws -> GesExpression {
         var c = cursor(clamp)
         let start = try c.advance()
+        try c.newlines()
         let value = try expression(&c)
         try c.newlines()
         try c.expectWord("between")
+        try c.newlines()
         let low = try expression(&c)
+        try c.newlines()
         try c.expect(.operatorAnd)
+        try c.newlines()
         let high = try expression(&c)
         return node(.intrinsic("clamp", [value, low, high]), start, c.previous)
     }

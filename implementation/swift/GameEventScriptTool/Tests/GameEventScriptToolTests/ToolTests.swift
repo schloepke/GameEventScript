@@ -206,54 +206,6 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(result.output, "")
     }
 
-    func testSchemaFormatWritesRemovalPolicies() throws {
-        let formatted =
-            "handle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S keyed by @A conflicts keep without overwrite on remove cascade\n\nhandle @C of :S keyed by @A on remove restrict\n\nhandle @D of :S keyed by @A on remove keep\n\nhandle @E of :S keyed by @A\n"
-        let source = try file(
-            "roots.gess",
-            "handle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S keyed by @A conflicts keep\n  without   overwrite\n  on  remove   cascade\nhandle @C of :S keyed by @A on remove restrict\nhandle @D of :S keyed by @A on remove keep\nhandle @E of :S keyed by @A\n"
-        )
-        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
-    }
-
-    func testSchemaFormatWritesLeaseTypes() throws {
-        let formatted =
-            "constant $grace be 60s\n\nhandle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S leases @A idle 900s grace $grace\n\nhandle @C of :S leases @D idle 1500000ms\n\nhandle @E of :S leases @F idle 10s grace 0s\n"
-        let source = try file(
-            "leases.gess",
-            "constant $grace be 60s\nhandle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S\n  leases   @A\n  idle  900s\n  grace   $grace\nhandle @C of :S leases @D idle 1500000ms\nhandle @E of :S leases @F idle 10s grace 0s\n"
-        )
-        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
-        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
-    }
-
-    func testSchemaFormatKeepsTrimmingInPlace() throws {
-        let formatted =
-            "network :Game as {\n  party viewer: @U\n  client sends Say reliable\n  trim text from client\n  server owns @U\n}\n\nschema :S as {\n"
-            + "  a: :Text max 8 untrimmed name in names optional\n"
-            + "  commentOfTheWorkflow: :Text\n    max 1024 untrimmed\n    path in source with roots state, parameters, questions\n    optional\n}\n"
-        let source =
-            "network :Game as {\n  party viewer: @U\n  client sends  Say reliable\n  trim   text from client // all\n  server owns @U\n}\nschema :S as {\n"
-            + "  a: :Text max 8  untrimmed name in names optional\n"
-            + "  commentOfTheWorkflow: :Text max 1024\n untrimmed path in source with roots state, parameters, questions optional\n}\n"
-        for (name, text) in [("trim.gess", source), ("formatted.gess", formatted)] {
-            let result = run(["schema", "format", try file(name, text)])
-            XCTAssertEqual(result.code, 0, result.error)
-            XCTAssertEqual(result.output, formatted)
-        }
-    }
-
-    func testSchemaFormatWritesOwnsBlocks() throws {
-        let formatted =
-            "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n"
-        let source = try file(
-            "network.gess",
-            "network   :Game as { party admin: :Boolean, server publishes :World latest, client subscribes @A( :P ), server owns @A { as  :P visible where party.admin or\n open, as @A sending state accepting   changes from client where open visible where party.admin // all\n\n attached @B accepting changes from client }, server owns @C { as @C }, server owns @D as :P accepting changes from client where open }\n"
-        )
-        XCTAssertEqual(run(["schema", "format", source]).output, formatted)
-        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
-    }
-
     func testSchemaSharedConstantsSpanFiles() throws {
         let limits = try file("limits.gess", "shared   constant $cap be 7\nconstant $local be 1\n")
         let box = try file("box.gess", "schema :Crate as { n: :Number integer between 0 and $cap }\n")
@@ -267,137 +219,6 @@ final class ToolTests: XCTestCase {
         XCTAssertEqual(failed.code, 1)
         XCTAssertTrue(failed.error.contains("clash.gess(1,1): error schema.duplicateName: Constant 'cap' shadows the shared constant at "), failed.error)
         XCTAssertTrue(failed.error.contains("limits.gess(1,1)."), failed.error)
-    }
-
-    func testSchemaFormatBreaksLongFieldsBeforeTheirClauses() throws {
-        let formatted = """
-            schema :N as {
-              kind: :Tag(#row) block word
-              children: :List(view: :Text max 64 | node: :N)
-                max 64 depth 24
-                covering send
-                optional
-                block body
-                default []
-              path: :Text
-                max 128
-                path in source with roots state, parameters relative to other
-                optional
-                block value
-              slot: :Tag max 32 name in slots or first when kind (#row) optional
-              longSlot: :Tag
-                max 32
-                name in slotsOfTheEnclosingView or first when kind (#row, #column, #stack)
-                optional
-              fills: :List(:N)
-                max 64 depth 24
-                covering view.slots by kind (#fill: slot, #row: longSlot) or first unless optional when kind (#row)
-                optional
-              use: :Tag name in view.slots or first optional
-              page: @View in :Page optional
-              open: view: @View~ in :Page when kind (#row, #slot) | path: :Text max 32 optional
-              targets: :List(view: @View in :Page | back: :Tag(#back, #home, #overview, #previous))
-                max 4
-                optional
-              amount: :Quantity(m)
-                wrapping between -1000000m and 1000000m step 1cm delta within 1000m
-                optional
-                default 1m
-              roll: :Dice
-                max 30 integer between 1000000000 and 2000000000
-                optional
-                default [firstName: 1, secondName: 2]
-              shape: :Text max 64
-                | area: :Poly(m) max 16 {
-                  x between 0m and 9m
-                }
-                | pathOfTheOther: :Text
-                  max 128
-                  path in source with roots state, parameters relative to other
-                optional
-              sum: :Number
-                computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe
-              fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum
-              area: :Poly(m) max 16 {
-                x between 0m and 9m
-              }
-                optional
-                default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]
-            }
-
-            type :LongPath as :Text
-              max 128
-              path in source with roots state, parameters, questions relative to others
-
-            message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)
-
-            """
-        let source = try file(
-            "long.gess",
-            """
-            schema :N as {
-              kind: :Tag(#row)
-                // one word
-                block word
-              children: :List(view: :Text max 64 | node: :N) max 64 depth 24 covering send optional block body default []
-              path: :Text max 128 path in source with roots state, parameters relative to other optional block value
-              slot: :Tag max 32 name in slots or first when kind (#row) optional
-              longSlot: :Tag max 32 name in slotsOfTheEnclosingView or first when kind (
-                #row, #column, // three
-                #stack) optional
-              fills: :List(:N) max 64 depth 24 covering view.slots by kind ( // two
-                #fill:slot,#row : longSlot) or first unless  optional when kind (#row) optional
-              use: :Tag name in view.slots  or  first optional
-              page: @View  in :Page optional
-              open: view:@View~ in  :Page
-                when kind ( #row,#slot)|path: :Text max 32 optional
-              targets: :List( view: @View in :Page|back: :Tag(#back, #home, #overview, #previous) ) max 4 optional
-              amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m
-              roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]
-              shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional
-              sum: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe
-              fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum
-              area: :Poly(m) max 16 { x between 0m and 9m } optional default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]
-            }
-            type :LongPath as :Text max 128 path in source with roots state, parameters, questions relative to others
-            message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)
-
-            """
-        )
-        let format = run(["schema", "format", source])
-        XCTAssertEqual(format.code, 0, format.error)
-        XCTAssertEqual(format.output, formatted)
-        XCTAssertEqual(run(["schema", "format", try file("formatted.gess", formatted)]).output, formatted)
-    }
-
-    func testSchemaFormatBreaksLongUnions() throws {
-        let source = try file(
-            "union.gess",
-            "schema :Unit as {\n"
-                + "  shape: point: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m }\n"
-                + "    | box: :Box(m) { x between 0m and 2000m step 0.1m }\n"
-                + "    // a comment\n"
-                + "    | id: :Text max 64 optional\n"
-                + "  name: :Text max 8 |\n"
-                + "    :Number\n"
-                + "}\n"
-        )
-        let format = run(["schema", "format", source])
-        XCTAssertEqual(format.code, 0, format.error)
-        XCTAssertEqual(
-            format.output,
-            "schema :Unit as {\n"
-                + "  shape: point: :Point(m) {\n"
-                + "      x between 0m and 2000m step 0.1m\n"
-                + "      y between 0m and 2000m step 0.1m\n"
-                + "    }\n"
-                + "    | box: :Box(m) {\n"
-                + "      x between 0m and 2000m step 0.1m\n"
-                + "    }\n"
-                + "    | id: :Text max 64 optional\n"
-                + "  name: :Text max 8 | :Number\n"
-                + "}\n"
-        )
     }
 
     func testSchemaLayoutCoversSeveralRoots() throws {
@@ -738,15 +559,15 @@ final class ToolTests: XCTestCase {
         XCTAssertTrue(run(["schema", "canonical", source, "--root", "Drone"]).output.contains("field x Quantity(meter) between 0e0 2e3 step 1e-2"))
         XCTAssertEqual(run(["schema", "hash", source, "--root", "Drone"]).output.count, 17)
         let dice = try file("dice.gess", "schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n")
-        XCTAssertEqual(run(["schema", "format", dice]).output, "schema :S as {\n  d: :Dice max 2 between 1 and 6\n  e: :Dice\n  t: :Tag max 3\n  u: :Text max 1 | :Nothing\n}\n")
+        XCTAssertEqual(run(["schema", "format", dice]).output, "schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n")
         let blocks = try file("blocks.gess", "schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional   block   body }\n")
         XCTAssertEqual(
             run(["schema", "format", blocks]).output,
-            "schema :N as {\n  kind: :Tag(#row) block word\n  path: :Text max 8 optional block value\n  children: :List(:N) max 4 depth 2 optional block body\n}\n"
+            "schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional block body }\n"
         )
         let format = run(["schema", "format", source])
         XCTAssertTrue(format.output.contains("x: :Quantity(m) between 0m and 2km step 1cm"))
-        XCTAssertFalse(format.output.contains("// note"))
+        XCTAssertTrue(format.output.contains("// note"))
         let data = directory.appendingPathComponent("data.bin")
         try Data([7, 0xE8, 3, 0]).write(to: data)
         XCTAssertTrue(run(["schema", "dump", source, "--root", "Drone", "--data", data.path]).output.contains("id bit=0 width=8 value=7"))

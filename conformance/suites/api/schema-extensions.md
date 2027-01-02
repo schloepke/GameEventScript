@@ -17,7 +17,7 @@ tags: [portable-api, schemas]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies the `extension` blocks of schema sources: their grammar, types, names, description, formatting and that no hash
+This suite verifies the `extension` blocks of schema sources: their grammar, types, names, description and that no hash
 contains them. *Since: Unreleased.*
 
 ---
@@ -207,48 +207,6 @@ schemaApi: {"sources": ["message Ping()\n"], "extensions": true}
 ```yaml
 gesBlock: expect
 schema: {"extensions": []}
-```
-
----
-
-## Test: formatting a block
-
-A member stands on one line indented by two spaces, with the arrow `→`; one past 100 columns gives each argument a line.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: extension-format
-schemaApi: {"sources": ["tags :Wind as (#calm,#storm)\nextension   :area.deep{function find( _ x: :Number integer,wind: :Wind|:Nothing)->:List( :Point(m) )   optional,predicate near(at: a: :Point(m)|b: :Text,\n by: :Duration   exact optional)\n\n\n function clear ()->:Nothing, function scatter(reaches: :List(:Quantity(m) | :Number), margin: :Quantity(m) | :Number, avoiding: :List(:Point(m))) → :List(:Point(m)) optional}\nmessage Ping()\n"], "format": true}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-schema: {"formatted": ["tags :Wind as (#calm, #storm)\n\nextension :area.deep {\n  function find(_ x: :Number integer, wind: :Wind | :Nothing) → :List(:Point(m)) optional\n  predicate near(at: a: :Point(m) | b: :Text, by: :Duration exact optional)\n  function clear() → :Nothing\n  function scatter(\n    reaches: :List(:Quantity(m) | :Number),\n    margin: :Quantity(m) | :Number,\n    avoiding: :List(:Point(m))\n  ) → :List(:Point(m)) optional\n}\n\nmessage Ping()\n"]}
-```
-
----
-
-## Test: formatting again changes nothing
-
-The printed form reads back and prints alike.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: extension-format-again
-schemaApi: {"sources": ["tags :Wind as (#calm, #storm)\n\nextension :area.deep {\n  function find(_ x: :Number integer, wind: :Wind | :Nothing) → :List(:Point(m)) optional\n  predicate near(at: a: :Point(m) | b: :Text, by: :Duration exact optional)\n  function clear() → :Nothing\n  function scatter(\n    reaches: :List(:Quantity(m) | :Number),\n    margin: :Quantity(m) | :Number,\n    avoiding: :List(:Point(m))\n  ) → :List(:Point(m)) optional\n}\n\nmessage Ping()\n"], "format": true}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-schema: {"formatted": ["tags :Wind as (#calm, #storm)\n\nextension :area.deep {\n  function find(_ x: :Number integer, wind: :Wind | :Nothing) → :List(:Point(m)) optional\n  predicate near(at: a: :Point(m) | b: :Text, by: :Duration exact optional)\n  function clear() → :Nothing\n  function scatter(\n    reaches: :List(:Quantity(m) | :Number),\n    margin: :Quantity(m) | :Number,\n    avoiding: :List(:Point(m))\n  ) → :List(:Point(m)) optional\n}\n\nmessage Ping()\n"]}
 ```
 
 ---

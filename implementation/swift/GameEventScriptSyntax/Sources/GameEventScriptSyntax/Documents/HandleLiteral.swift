@@ -121,7 +121,7 @@
     /// handle that a document delimiter follows; otherwise its end, its identity (type, id and part, which compare keys)
     /// and whether a version or a ref follows the id. With `allowPin`, a store handle may end with a pinning `~` at
     /// offset `pin`, otherwise nil. With `braces`, inside a block body, `}` also ends the handle.
-    static func read(_ bytes: [UInt8], _ start: Int, allowPin: Bool = false, braces: Bool = false) -> (end: Int, identity: [Unicode.Scalar], versioned: Bool, pin: Int?)? {
+    @_spi(Syntax) public static func read(_ bytes: [UInt8], _ start: Int, allowPin: Bool = false, braces: Bool = false) -> (end: Int, identity: [Unicode.Scalar], versioned: Bool, pin: Int?)? {
         guard let scanned = scan(bytes, start, allowPin: allowPin, braces: braces), scanned.end == bytes.count || isDelimiter(bytes, scanned.end, braces: braces) else { return nil }
         let parts = scanned.parts
         var identity = Array(parts.typeName.unicodeScalars)

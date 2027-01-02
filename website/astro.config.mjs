@@ -71,7 +71,7 @@ export default defineConfig({
         'docs/reference/syntax-highlighting',
       ] },
       { label: 'Data formats', collapsed: true, items: [
-        'docs/reference/documents', 'docs/reference/schemas', 'docs/reference/build',
+        'docs/reference/documents', 'docs/reference/schemas', 'docs/reference/layout', 'docs/reference/build',
       ] },
       { label: 'Network', collapsed: true, items: [
         { label: 'Connect a client and a server', slug: 'docs/learn/network' },

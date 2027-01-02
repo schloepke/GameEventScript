@@ -1246,7 +1246,7 @@ element, and keeps its code and path.
 *Since: 0.7.0 —* `Print` (Swift `text(_:schemas:format:)`) is its counterpart, which generated models use to print
 their documents: it writes a Record of a concrete schema of the set with the header `:Schema(:Name)` of its type name and
 its entries in Record order in the [recommended layout](Documents.md#recommended-layout) of a checked document, nested
-records as Maps and the values the schema reads by name bare, as `ges document format --schema` writes them, and a Box,
+records as Maps and the values the schema reads by name bare, as `ges document format --blocks` writes them, and a Box,
 Poly or Disc of the geometry library as the Map of its corners, the List of its points or the Map of its centre and radius,
 which `Read` turns back into the same values. It takes the stored fields, as a model's `ToStoredValue` gives them, and
 checks no constraint; computed fields, as `ToGesValue`, decoding or an internal store's state give them, are left out of

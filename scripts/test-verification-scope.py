@@ -163,8 +163,8 @@ class Selection(unittest.TestCase):
                            CSHARP | CSHARP_DEBUG | CSHARP_CORPUS | TYPESCRIPT | {"runtime codes", "Swift bytecode registry"},
                            SWIFT_DEBUG | SWIFT_CORPUS)
         self.assertSelects(selected("implementation/swift/GameEventScriptRuntime/Sources/GameEventScriptRuntime/Value.swift"),
-                           SWIFT_CORPUS | (SWIFT_DEBUG - {"Swift Debug Syntax"}) | {"runtime codes", "Swift bytecode registry"},
-                           CSHARP | TYPESCRIPT | {"Swift Debug Syntax"})
+                           SWIFT_CORPUS | (SWIFT_DEBUG - {"Swift Debug Syntax", "Swift Debug Editing"}) | {"runtime codes", "Swift bytecode registry"},
+                           CSHARP | TYPESCRIPT | {"Swift Debug Syntax", "Swift Debug Editing"})
 
     def test_a_compiler_change(self):
         self.assertSelects(selected("implementation/swift/GameEventScriptCompiler/Sources/GameEventScriptCompiler/Binder.swift"),
@@ -172,6 +172,12 @@ class Selection(unittest.TestCase):
                            CSHARP | TYPESCRIPT | {"Swift Debug Network", "Swift Debug Generator", "Swift Debug SwiftBridge"})
         self.assertSelects(selected("implementation/csharp/GameEventScript.Compiler/src/GesCompiler.cs"),
                            CSHARP | CSHARP_DEBUG | CSHARP_CORPUS | TYPESCRIPT, SWIFT_DEBUG | SWIFT_CORPUS)
+
+    def test_a_formatter_change(self):
+        self.assertSelects(selected("implementation/swift/GameEventScriptEditing/Sources/GameEventScriptEditing/Layout.swift"),
+                           {"Swift Debug Editing", "Swift Debug Tool", "Swift portable imports"} | SWIFT_CORPUS, CSHARP | TYPESCRIPT)
+        self.assertSelects(selected("implementation/csharp/GameEventScript.Editing/src/GesLayout.cs"),
+                           CSHARP | CSHARP_CORPUS | {"C# formatter (texts and mangled texts)"}, SWIFT_DEBUG | SWIFT_CORPUS)
 
     def test_a_schema_generator_change_selects_the_generated_schema_checks(self):
         # Fast checks the generated goldens through the Generator tests and the CLIs; the cross-port generation

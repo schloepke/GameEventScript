@@ -372,136 +372,6 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.AreEqual(string.Empty, run.StandardOutput);
     }
 
-    /// <summary>Verifies that schema formatting keeps a union on one line while it fits and otherwise breaks it before each
-    /// further alternative.</summary>
-    [TestMethod]
-    public void SchemaFormatBreaksLongUnions()
-    {
-        Write("union.gess", "schema :Unit as {\n  shape: point: :Point(m) { x between 0m and 2000m step 0.1m, y between 0m and 2000m step 0.1m }\n    | box: :Box(m) { x between 0m and 2000m step 0.1m }\n"
-            + "    // a comment\n    | id: :Text max 64 optional\n  name: :Text max 8 |\n    :Number\n}\n");
-        var format = Run("schema", "format", "union.gess");
-        Assert.AreEqual(0, format.ExitCode, format.StandardError);
-        Assert.AreEqual(
-            "schema :Unit as {\n  shape: point: :Point(m) {\n      x between 0m and 2000m step 0.1m\n      y between 0m and 2000m step 0.1m\n    }\n    | box: :Box(m) {\n      x between 0m and 2000m step 0.1m\n    }\n"
-                + "    | id: :Text max 64 optional\n  name: :Text max 8 | :Number\n}\n",
-            format.StandardOutput.Replace("\r\n", "\n"));
-    }
-
-    /// <summary>Verifies that a schema field or named type wider than 100 characters is formatted with its clauses on lines of
-    /// their own, and that the result formats to itself.</summary>
-    [TestMethod]
-    public void SchemaFormatBreaksLongFieldsBeforeTheirClauses()
-    {
-        const string formatted = "schema :N as {\n"
-            + "  kind: :Tag(#row) block word\n"
-            + "  children: :List(view: :Text max 64 | node: :N)\n"
-            + "    max 64 depth 24\n"
-            + "    covering send\n"
-            + "    optional\n"
-            + "    block body\n"
-            + "    default []\n"
-            + "  path: :Text\n"
-            + "    max 128\n"
-            + "    path in source with roots state, parameters relative to other\n"
-            + "    optional\n"
-            + "    block value\n"
-            + "  slot: :Tag max 32 name in slots or first when kind (#row) optional\n"
-            + "  longSlot: :Tag\n"
-            + "    max 32\n"
-            + "    name in slotsOfTheEnclosingView or first when kind (#row, #column, #stack)\n"
-            + "    optional\n"
-            + "  fills: :List(:N)\n"
-            + "    max 64 depth 24\n"
-            + "    covering view.slots by kind (#fill: slot, #row: longSlot) or first unless optional when kind (#row)\n"
-            + "    optional\n"
-            + "  use: :Tag name in view.slots or first optional\n"
-            + "  page: @View in :Page optional\n"
-            + "  open: view: @View~ in :Page when kind (#row, #slot) | path: :Text max 32 optional\n"
-            + "  targets: :List(view: @View in :Page | back: :Tag(#back, #home, #overview, #previous))\n"
-            + "    max 4\n"
-            + "    optional\n"
-            + "  amount: :Quantity(m)\n"
-            + "    wrapping between -1000000m and 1000000m step 1cm delta within 1000m\n"
-            + "    optional\n"
-            + "    default 1m\n"
-            + "  roll: :Dice\n"
-            + "    max 30 integer between 1000000000 and 2000000000\n"
-            + "    optional\n"
-            + "    default [firstName: 1, secondName: 2]\n"
-            + "  shape: :Text max 64\n"
-            + "    | area: :Poly(m) max 16 {\n"
-            + "      x between 0m and 9m\n"
-            + "    }\n"
-            + "    | pathOfTheOther: :Text\n"
-            + "      max 128\n"
-            + "      path in source with roots state, parameters relative to other\n"
-            + "    optional\n"
-            + "  sum: :Number\n"
-            + "    computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe\n"
-            + "  fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum\n"
-            + "  area: :Poly(m) max 16 {\n"
-            + "    x between 0m and 9m\n"
-            + "  }\n"
-            + "    optional\n"
-            + "    default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]\n"
-            + "}\n"
-            + "\n"
-            + "type :LongPath as :Text\n"
-            + "  max 128\n"
-            + "  path in source with roots state, parameters, questions relative to others\n"
-            + "\n"
-            + "message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)\n";
-        Write("long.gess", "schema :N as {\n"
-            + "  kind: :Tag(#row)\n"
-            + "    // one word\n"
-            + "    block word\n"
-            + "  children: :List(view: :Text max 64 | node: :N) max 64 depth 24 covering send optional block body default []\n"
-            + "  path: :Text max 128 path in source with roots state, parameters relative to other optional block value\n"
-            + "  slot: :Tag max 32 name in slots or first when kind (#row) optional\n"
-            + "  longSlot: :Tag max 32 name in slotsOfTheEnclosingView or first when kind (\n    #row, #column, // three\n    #stack) optional\n"
-            + "  fills: :List(:N) max 64 depth 24 covering view.slots by kind ( // two\n"
-            + "    #fill:slot,#row : longSlot) or first unless  optional when kind (#row) optional\n"
-            + "  use: :Tag name in view.slots  or  first optional\n"
-            + "  page: @View  in :Page optional\n"
-            + "  open: view:@View~ in  :Page\n"
-            + "    when kind ( #row,#slot)|path: :Text max 32 optional\n"
-            + "  targets: :List( view: @View in :Page|back: :Tag(#back, #home, #overview, #previous) ) max 4 optional\n"
-            + "  amount: :Quantity(m) wrapping between -1000000m and 1000000m step 1cm delta within 1000m optional default 1m\n"
-            + "  roll: :Dice max 30 integer between 1000000000 and 2000000000 optional default [firstName: 1, secondName: 2]\n"
-            + "  shape: :Text max 64 | area: :Poly(m) max 16 { x between 0m and 9m } | pathOfTheOther: :Text max 128 path in source with roots state, parameters relative to other optional\n"
-            + "  sum: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNumbe\n"
-            + "  fits: :Number computed by firstNumberOfTheList + secondNumberOfTheList + thirdNumberOfTheListOfNum\n"
-            + "  area: :Poly(m) max 16 { x between 0m and 9m } optional default [firstName: 100000000, secondName: 2000000000, third: 3, fourthName: 4000000000]\n"
-            + "}\n"
-            + "type :LongPath as :Text max 128 path in source with roots state, parameters, questions relative to others\n"
-            + "message Hit(path: :Text max 128 path in source with roots state, parameters relative to other optional, _ key: :Number)\n");
-        Write("formatted.gess", formatted);
-        var format = Run("schema", "format", "long.gess");
-        Assert.AreEqual(0, format.ExitCode, format.StandardError);
-        Assert.AreEqual(formatted, format.StandardOutput.ReplaceLineEndings("\n"));
-        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
-    }
-
-    /// <summary>Verifies that the line <c>trim text from client</c> keeps its place among the routes and that <c>untrimmed</c>
-    /// stays beside <c>max</c>.</summary>
-    [TestMethod]
-    public void SchemaFormatKeepsTrimmingInPlace()
-    {
-        const string formatted = "network :Game as {\n  party viewer: @U\n  client sends Say reliable\n  trim text from client\n  server owns @U\n}\n\nschema :S as {\n"
-            + "  a: :Text max 8 untrimmed name in names optional\n"
-            + "  commentOfTheWorkflow: :Text\n    max 1024 untrimmed\n    path in source with roots state, parameters, questions\n    optional\n}\n";
-        Write("trim.gess", "network :Game as {\n  party viewer: @U\n  client sends  Say reliable\n  trim   text from client // all\n  server owns @U\n}\nschema :S as {\n"
-            + "  a: :Text max 8  untrimmed name in names optional\n"
-            + "  commentOfTheWorkflow: :Text max 1024\n untrimmed path in source with roots state, parameters, questions optional\n}\n");
-        Write("formatted.gess", formatted);
-        foreach (var file in new[] { "trim.gess", "formatted.gess" })
-        {
-            var format = Run("schema", "format", file);
-            Assert.AreEqual(0, format.ExitCode, format.StandardError);
-            Assert.AreEqual(formatted, format.StandardOutput.ReplaceLineEndings("\n"));
-        }
-    }
-
     /// <summary>Verifies that a shared constant is formatted with its marker, bounds a schema of another file and reports a
     /// repeated name with both places.</summary>
     [TestMethod]
@@ -519,39 +389,6 @@ public sealed class GameEventScriptCheckRunCommandTests
         Assert.AreEqual(1, clash.ExitCode);
         StringAssert.Contains(clash.StandardError, "clash.gess(1,1): error schema.duplicateName: Constant 'cap' shadows the shared constant at ");
         StringAssert.Contains(clash.StandardError, "limits.gess(1,1).");
-    }
-
-    /// <summary>Verifies that a handle declaration keeps its written removal policy and writes its clauses on one line.</summary>
-    [TestMethod]
-    public void SchemaFormatWritesRemovalPolicies()
-    {
-        Write("roots.gess", "handle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S keyed by @A conflicts keep\n  without   overwrite\n  on  remove   cascade\nhandle @C of :S keyed by @A on remove restrict\nhandle @D of :S keyed by @A on remove keep\nhandle @E of :S keyed by @A\n");
-        Assert.AreEqual(
-            "handle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S keyed by @A conflicts keep without overwrite on remove cascade\n\nhandle @C of :S keyed by @A on remove restrict\n\nhandle @D of :S keyed by @A on remove keep\n\nhandle @E of :S keyed by @A\n",
-            Run("schema", "format", "roots.gess").StandardOutput.ReplaceLineEndings("\n"));
-    }
-
-    /// <summary>Verifies that a lease type keeps its written times and writes its clauses on one line, and that its format is stable.</summary>
-    [TestMethod]
-    public void SchemaFormatWritesLeaseTypes()
-    {
-        const string formatted = "constant $grace be 60s\n\nhandle @A of :S with id :Number integer between 0 and 9\n\nhandle @B of :S leases @A idle 900s grace $grace\n\nhandle @C of :S leases @D idle 1500000ms\n\nhandle @E of :S leases @F idle 10s grace 0s\n";
-        Write("leases.gess", "constant $grace be 60s\nhandle @A of :S with id :Number integer between 0 and 9\nhandle @B of :S\n  leases   @A\n  idle  900s\n  grace   $grace\nhandle @C of :S leases @D idle 1500000ms\nhandle @E of :S leases @F idle 10s grace 0s\n");
-        Write("formatted.gess", formatted);
-        Assert.AreEqual(formatted, Run("schema", "format", "leases.gess").StandardOutput.ReplaceLineEndings("\n"));
-        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
-    }
-
-    /// <summary>Verifies that the block of an owns route is formatted with one line per view and attached type, and that its
-    /// format is stable.</summary>
-    [TestMethod]
-    public void SchemaFormatWritesOwnsBlocks()
-    {
-        const string formatted = "network :Game as {\n  party admin: :Boolean\n  server publishes :World latest\n  client subscribes @A(:P)\n  server owns @A {\n    as :P visible where party.admin or open\n    as @A sending state accepting changes from client where open visible where party.admin\n    attached @B accepting changes from client\n  }\n  server owns @C {\n    as @C\n  }\n  server owns @D as :P accepting changes from client where open\n}\n";
-        Write("network.gess", "network   :Game as { party admin: :Boolean, server publishes :World latest, client subscribes @A( :P ), server owns @A { as  :P visible where party.admin or\n open, as @A sending state accepting   changes from client where open visible where party.admin // all\n\n attached @B accepting changes from client }, server owns @C { as @C }, server owns @D as :P accepting changes from client where open }\n");
-        Write("formatted.gess", formatted);
-        Assert.AreEqual(formatted, Run("schema", "format", "network.gess").StandardOutput.ReplaceLineEndings("\n"));
-        Assert.AreEqual(formatted, Run("schema", "format", "formatted.gess").StandardOutput.ReplaceLineEndings("\n"));
     }
 
     /// <summary>Verifies the schema layout command: several roots, all roots, parameters, output files and usage errors.</summary>
@@ -893,12 +730,12 @@ public sealed class GameEventScriptCheckRunCommandTests
         StringAssert.Contains(canonical.StandardOutput, "field x Quantity(meter) between 0e0 2e3 step 1e-2");
         Assert.AreEqual(16, Run("schema", "hash", "drone.gess", "--root", "Drone").StandardOutput.Trim().Length);
         Write("dice.gess", "schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n");
-        Assert.AreEqual("schema :S as {\n  d: :Dice max 2 between 1 and 6\n  e: :Dice\n  t: :Tag max 3\n  u: :Text max 1 | :Nothing\n}\n", Run("schema", "format", "dice.gess").StandardOutput);
+        Assert.AreEqual("schema :S as { d: :Dice max 2 between 1 and 6, e: :Dice, t: :Tag max 3, u: :Text max 1 | :Nothing }\n", Run("schema", "format", "dice.gess").StandardOutput);
         Write("blocks.gess", "schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional   block   body }\n");
-        Assert.AreEqual("schema :N as {\n  kind: :Tag(#row) block word\n  path: :Text max 8 optional block value\n  children: :List(:N) max 4 depth 2 optional block body\n}\n", Run("schema", "format", "blocks.gess").StandardOutput);
+        Assert.AreEqual("schema :N as { kind: :Tag(#row) block word, path: :Text max 8 optional block value, children: :List(:N) max 4 depth 2 optional block body }\n", Run("schema", "format", "blocks.gess").StandardOutput);
         var format = Run("schema", "format", "drone.gess");
         StringAssert.Contains(format.StandardOutput, "x: :Quantity(m) between 0m and 2km step 1cm");
-        Assert.IsFalse(format.StandardOutput.Contains("// note", StringComparison.Ordinal));
+        StringAssert.Contains(format.StandardOutput, "// note");
         File.WriteAllBytes(Path.Combine(_directory, "data.bin"), [7, 0xE8, 3, 0]);
         var dump = Run("schema", "dump", "drone.gess", "--root", "Drone", "--data", "data.bin");
         StringAssert.Contains(dump.StandardOutput, "id bit=0 width=8 value=7");

@@ -1224,6 +1224,7 @@ internal sealed partial class GesSyntaxParser
         {
             _tree.StartNode(GesSyntaxNodeKind.CollectionFactoryExpression);
             Advance();
+            SkipNewLines();
             return FinishNode(ParseCollectionFactoryExpression());
         }
 

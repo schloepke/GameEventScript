@@ -18,6 +18,7 @@ API; adapters report the recognized value, absence or the literal limit.
 `schemaApi` cases read and bind schemas and networks, encode, decode and check documents; adapter
 observations hold exact bytes and hashes, and Python compares them.
 `editing` cases ask for help at places of texts; adapters report lists, hovers and places, and the runner compares them.
+`formatting` cases lay texts out; adapters report each text or its errors, and the runner compares them.
 `functionApi` cases call exported functions through the public caller; adapters report what the Program exports, the outcome
 of every call and the messages it released as trace lines, and Python compares them.
 `networkApi` cases run scripted steps over a client and a server connection; adapters report

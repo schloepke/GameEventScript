@@ -16,8 +16,8 @@ DEFAULTS = {'kind', 'level', 'categories', 'tags', 'requires', 'compile', 'runti
 FRONT = DEFAULTS | {'formatVersion', 'suiteId', 'title'}
 CASE = DEFAULTS | {'gesBlock', 'id', 'sources', 'random', 'publishSink', 'externalTypeRegistry',
                    'hostCount', 'deferredPrograms', 'nativeHandlers', 'stepActions', 'messageApi',
-                   'valueApi', 'documentApi', 'schemaApi', 'networkApi', 'functionApi', 'editing', 'binaryFixture', 'performance', 'handles', 'schemas', 'imports', 'open'}
-KINDS = {'scriptApi', 'compileError', 'loadError', 'messageApi', 'valueApi', 'documentApi', 'schemaApi', 'networkApi', 'functionApi', 'editing',
+                   'valueApi', 'documentApi', 'schemaApi', 'networkApi', 'functionApi', 'editing', 'formatting', 'binaryFixture', 'performance', 'handles', 'schemas', 'imports', 'open'}
+KINDS = {'scriptApi', 'compileError', 'loadError', 'messageApi', 'valueApi', 'documentApi', 'schemaApi', 'networkApi', 'functionApi', 'editing', 'formatting',
          'compileMetadata', 'bytecode', 'bytecodeSnapshot', 'programBinary', 'performance'}
 
 
@@ -237,7 +237,8 @@ def _parse_document(document):
         kind = merged.get('kind')
         if kind not in KINDS or merged.get('level') not in ('atomic', 'scenario'):
             raise InvalidDocument('Missing/invalid kind or level', 'conformance.schema.unknownKind')
-        descriptors = merged.get('sources', [{'name': suite + '.' + local + '.ges'}] if raw['ges'] else [])
+        names = [name + '.' + str(merged.get('formatting', {}).get('language')) for name in ('before', 'after')] if kind == 'formatting' and isinstance(merged.get('formatting'), dict) else []
+        descriptors = merged.get('sources', [{'name': name} for name, _ in zip(names, raw['ges'])] if names else [{'name': suite + '.' + local + '.ges'}] if raw['ges'] else [])
         if not isinstance(descriptors, list) or len(descriptors) != len(raw['ges']):
             raise InvalidDocument('Source descriptor count mismatch', 'conformance.schema.invalidCardinality')
         sources = []

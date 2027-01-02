@@ -11,7 +11,16 @@ internal static class DocumentApiObservations
     {
         if (input.TryGetProperty("text", out var text))
         {
-            RuntimeValues.Fields(input, "text", "print");
+            if (input.TryGetProperty("onlyPrinted", out var onlyPrinted))
+            {
+                RuntimeValues.Fields(input, "text", "print", "onlyPrinted");
+                if (!onlyPrinted.GetBoolean() || input.GetProperty("print").ValueKind == JsonValueKind.Null) throw new ArgumentException("A document without its value is printed.");
+            }
+            else
+            {
+                RuntimeValues.Fields(input, "text", "print");
+            }
+
             _ = text.GetString() ?? throw new ArgumentException("Document text required.");
         }
         else
@@ -30,7 +39,10 @@ internal static class DocumentApiObservations
         GesDocument? document;
         if (input.TryGetProperty("text", out var text))
         {
-            document = Read(text.GetString()!, out var read);
+            // Only the printed text is asked for, for values that an observation cannot hold (scripts/test-constructor-forms.py).
+            var onlyPrinted = input.TryGetProperty("onlyPrinted", out _);
+            document = Read(text.GetString()!, out var read, !onlyPrinted);
+            if (onlyPrinted && document is not null) return new { status = "ok", document = new { printed = document.Print(Format(input.GetProperty("print"))) } };
             result["read"] = read;
         }
         else
@@ -55,12 +67,12 @@ internal static class DocumentApiObservations
         return new { status = "ok", document = result };
     }
 
-    private static GesDocument? Read(string text, out object observation)
+    private static GesDocument? Read(string text, out object observation, bool hasValue = true)
     {
         try
         {
             var document = GesDocument.Parse(text);
-            observation = new { value = RuntimeValues.Encode(document.Value), schema = Encode(document.Schema) };
+            observation = new { value = hasValue ? RuntimeValues.Encode(document.Value) : null, schema = Encode(document.Schema) };
             return document;
         }
         catch (GesDocumentException exception)

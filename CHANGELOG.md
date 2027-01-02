@@ -71,6 +71,12 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   and diagnostics are unchanged.
 
 ### Added
+- `ges format` of both CLIs lays out scripts, schemas and documents, files or whole directories, and changes only white space and line breaks: comments,
+  spelling, order and the line breaks of the author stay ([Layout](specs/Layout.md)). Scripts get four spaces per level, schemas and documents two;
+  `.editorconfig` files or options change that, and `max_line_length` breaks long lines. `--check` names the files that are not formatted and fails. A file
+  with syntax errors stays as it is. Editors format a text or a selection in the same way through `dotnet ges lsp`.
+- The language server offers the quick fix "Insert header" for a file without the lines of a `headers` step, and the VS Code extension gives a new empty
+  file these lines (specs/LanguageServer.md#headers).
 - `dotnet ges lsp` is a language server: editors show the errors and warnings of `ges build --check` while you type, in scripts,
   schemas, documents and build files, also for texts that are not saved. It finds the `build.gesd` that checks a file by itself
   ([Language server](specs/LanguageServer.md), [Editor setup](docs/guide/Editors.md)). It also helps while you write: completion of messages with
@@ -249,6 +255,10 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
   answered with it.
 
 ### Changed
+- Breaking: `ges document format` and `ges schema format` keep comments and the author's layout, as `ges format` does, where they printed the content
+  anew and lost both. They no longer sort, shorten, wrap or respell anything, and `document format --schema` no longer turns blocks into Maps or quoted
+  values into bare names. `schema format` accepts sources whose names do not resolve, as before. `document format --blocks` still prints a document anew with
+  blocks, and now refuses one with comments (`format.comment`). `GesDocument.Print` (Swift `text(format:)`) is unchanged, and no public API goes.
 - The VS Code setting `ges.cliPath` is a user setting: a value in the settings of a workspace has no effect any more, so that a
   project cannot choose the program that the extension starts.
 - `ges schema check` and every other command that reads schemas print one line for each error of all files, where they stopped at the first
@@ -371,6 +381,8 @@ available on [GitHub Releases](https://github.com/schloepke/GameEventScript/rele
 - `GesHandleAccess` moves from Runtime to the Syntax module in the same way, and in Swift `GesMessageSignature` too, where it stands in C# already.
 
 ### Fixed
+- Both compilers accept the same line breaks: C# takes the `[` of `:List[...]` on the next line, as Swift and `:Dice[...]` did, and Swift takes a line
+  break behind each word of `clamp a between b and c`, and between `-` and `9223372036854775808` in inline assembly, as C# did.
 - Swift reports an error of a field inside a nested explicit form of a document at that form, as C# does: in `:Record('U', :Map([a: 9]))` at the
   `:Map`, no longer at the `:Record`.
 - A compilation of several sources reports the errors of every source, in the order of the sources, instead of the syntax errors of the first

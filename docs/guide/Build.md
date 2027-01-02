@@ -184,6 +184,19 @@ The lines stand once each, in this order, within the first 6 lines of a file; `w
 checks only files that git tracks, so build folders and downloaded packages do not count. The step changes no file. See
 [Headers steps](../../specs/Build.md#headers-steps).
 
+## Check the format
+
+[`ges format`](Editors.md#format-your-files) needs no step of its own. A `run` step checks that all files are formatted:
+
+```gesd
+steps: [
+  run #format, program: 'dotnet', arguments: ['ges', 'format', '--check', 'scripts', 'schemas', 'data'],
+    inputs: ['scripts/**/*.ges', 'schemas/**/*.gess', 'data/**/*.gesd'], checks: true
+]
+```
+
+The step fails and names each file that is not formatted. `ges format scripts schemas data` corrects them.
+
 ## Skip an expensive program
 
 `ges build` cannot know what a program reads, so a `run` step without `inputs` runs every time. Declare `inputs` and

@@ -6,7 +6,7 @@
 > **Since: Unreleased**
 
 This document owns the language server of the CLI: how it finds the build file of an open file, which findings it
-shows, what [help](#help-while-writing) it gives while you write, and its use of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) (LSP).
+shows, what [help](#help-while-writing) it gives while you write, how it [changes texts](#changing-texts), and its use of the [Language Server Protocol](https://microsoft.github.io/language-server-protocol/) (LSP).
 What a finding says is owned by [Diagnostics](Diagnostics.md), what a step checks by [Build](Build.md).
 
 `dotnet ges lsp` runs the server. It reads requests from standard input and writes answers to standard output.
@@ -141,6 +141,36 @@ hover works for them.
 - Names in a part of a broken statement that the parser skipped.
 - A document whose header names its schema by file.
 
+## Changing texts
+
+The server answers with edits, and the editor makes them. The server writes no file.
+
+### Formatting
+
+The [layout](Layout.md) of a text and its settings are those of `ges format`.
+
+- An edit covers only white space that changes, so the cursor and the marks of an editor stay.
+- Formatting a range makes the edits of the whole text that touch its lines.
+- The tab size and the other options of the request are not used, because editors send them also when nobody chose them.
+- Line ends stay those of the text, whatever `end_of_line` says: an editor keeps them for a whole file.
+- A text without a file gets the defaults.
+- A text with syntax errors stays as it is. Its findings say why.
+
+### Headers
+
+A [`headers` step](Build.md#headers-steps) says which lines its files hold at their start. The server offers them as comments: each line gets
+`// ` before it unless it begins with `//`.
+
+- **A file without its header** has the finding `build.missingHeader`. Its quick fix "Insert header" puts the lines at the start, before an empty line.
+- **A new, empty file**: a client asks with `ges/header` and inserts the text itself. The VS Code extension does so for files that the user
+  creates in it, and leaves them unsaved.
+
+If several steps name the file, it gets the lines of all that it lacks. Steps with `tracked: true` count for a new file, which the user will
+track in time. They do not count for the quick fix, because only git can tell whether the step is about the file.
+
+The header is offered only if the file then holds it as the step asks. A step whose lines cannot all stand in its first `within` lines
+gives none.
+
 ## Protocol
 
 Messages have a `Content-Length` header and a JSON body in UTF-8, as LSP says.
@@ -153,12 +183,18 @@ Messages have a `Content-Length` header and a JSON body in UTF-8, as LSP says.
 | `textDocument/completion` | With `textEdit`, `sortText` and `detail`. Snippets if the client has `snippetSupport`, otherwise the plain name. The server asks to be called after `.`, `:`, `@`, `#` and `$` |
 | `textDocument/hover` | Markdown if the client can show it, otherwise plain text. `null` without an answer |
 | `textDocument/definition`, `textDocument/references` | A list of places, empty without an answer. `includeDeclaration` is observed |
+| `textDocument/formatting`, `textDocument/rangeFormatting` | The edits of the [layout](#formatting). `null` for a text with syntax errors or one that is not open |
+| `textDocument/codeAction` | The quick fix for a [missing header](#headers) among the findings of the request, if the client takes `codeActionLiteralSupport` |
+| `ges/header` | Request with `uri`, answers `{ "text": ... }`, the [header](#headers) of a new, empty file; an empty text without one |
 | `ges/source` | Request with `uri`, answers `{ "text": ... }` of a [source of GES](#sources-of-ges). Another URI gets `-32602` |
 | `workspace/didChangeWatchedFiles` | Registered by the server if the client can do so. Without it, files on disk are read again when a file is opened, saved or closed |
 | `workspace/didChangeWorkspaceFolders` | Adds and removes folders |
 | `$/cancelRequest` | Ends a waiting request with error `-32800` |
 | `ges/settled` | Request without parameters. Answers `null` as soon as every finding for the texts received so far is sent. For tests and scripts |
 | `ges/status` | Notification from the server, see below |
+
+`capabilities.experimental.gesFeatures` of the answer to `initialize` names what the server can do: `findings`, `status`, `completion`, `hover`,
+`definition`, `references`, `source`, `formatting` and `header`.
 
 Other requests get error `-32601`, other notifications are ignored.
 

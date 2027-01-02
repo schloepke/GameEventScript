@@ -3,6 +3,7 @@
 
 import Foundation
 @_spi(Tool) import GameEventScriptCompiler
+import GameEventScriptEditing
 import GameEventScriptGenerator
 @_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
@@ -28,7 +29,7 @@ extension ToolHelp {
 
         Commands:
           check      Read schemas and report all errors with line and column, and without one all errors in their sets of imports.
-          format     Print a schema source in the recommended layout. Comments are dropped.
+          format     Print a schema source as 'ges format' lays it out.
           hash       Print the schema hash and, with parameters, the binding hash.
           canonical  Print the canonical form that the schema hash runs over.
           dump       List each field of binary data with its bit offset, width and value.
@@ -256,10 +257,7 @@ extension Tool {
         if command == "generate" && language == "typescript" && access != nil { io.line(Self.ignoredAccess, toError: true) }
         do {
             if command == "format" {
-                let syntax = GesSchemaSourceReader.read(try ToolFiles.source(paths[0]))
-                for error in syntax.errors { io.line("\(paths[0])(\(error.line),\(error.column)): error \(error.code): \(error.message)", toError: true) }
-                if !syntax.errors.isEmpty { return 1 }
-                let printed = GesSchemaFormatter.print(syntax)
+                guard let printed = formatted(paths[0], try ToolFiles.exactSource(paths[0]), .schema, try EditorConfig.options(of: paths[0], kind: .schema)) else { return 1 }
                 if let output { try ToolFiles.write(Data(printed.utf8), to: try ToolFiles.fullPath(output)) } else { io.write(printed) }
                 return 0
             }

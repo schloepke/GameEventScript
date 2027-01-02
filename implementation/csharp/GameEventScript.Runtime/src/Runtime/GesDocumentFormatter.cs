@@ -16,10 +16,8 @@ namespace GameEventScript.Runtime;
 // The recommended document layout of specs/Documents.md. Only its round trip through GesLiteralParser is normative.
 internal static class GesDocumentFormatter
 {
-    internal static string Print(GesDocument document, GesDocumentFormat format) => Print(document, format, null);
-
-    // Prints a document; with the syntax root of the text it was read from, every Map keeps the entry order of that text.
-    internal static string Print(GesDocument document, GesDocumentFormat format, GesDocumentNode? root)
+    // Prints a document, its entries in Map order.
+    internal static string Print(GesDocument document, GesDocumentFormat format)
     {
         var builder = new StringBuilder();
         if (document.Schema is { } schema)
@@ -30,7 +28,7 @@ internal static class GesDocumentFormatter
             builder.Append(")\n");
         }
         var entries = document.Entries;
-        var order = Order(entries, root);
+        var order = Order(entries, null);
         for (var position = 0; position < order.Count; position++)
         {
             var (i, node) = order[position];

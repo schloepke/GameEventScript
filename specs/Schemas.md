@@ -4073,19 +4073,8 @@ ges schema generate world.gess panels.gess --wire world --param worldWidth=2000m
 ges schema generate world.gess panels.gess --model view --language swift --namespace Model -d Generated/Model --split file --check
 ```
 
-`format` prints the recommended layout and, like document formatting, drops comments; input
-and output must differ. A [module declaration](#schema-modules) stands first, followed by an empty line before the next declaration.
-*Since: Unreleased — modules.* A schema field or a named type stays on one line while that fits 100 Unicode scalars and holds no axis
-block; otherwise each further alternative of its union takes a line of its own, starting with `| ` and indented one level beyond the
-field, with the marker after the last alternative. A line that is still wider ends with its type, and its
-[clauses](#clauses-across-lines) follow in groups, each on a line of its own: size with `untrimmed` and number constraints, the anchor, the marker, `block`,
-and `default` or `computed by`. Those of an alternative's type stand one level beyond the alternative, those of the field one level beyond the
-field. A polygon keeps its `max` before its axis block, and a group is never broken, however wide it is. *Since: 0.7.0 — clauses on their own lines.*
-Message arguments stay on the line of their message. The members of an [extension](#extensions) block stand on lines of their own,
-indented by two spaces, with the arrow `→`; one wider than 100 Unicode scalars gives each argument a line of its own, indented
-by four. Those of an [external type](#external-types) follow the same layout, the fields first and then the constructors.
-A [set of imports](#sets-of-imports) has one entry on each line, those to open each with its own `open`.
-*Since: Unreleased — extensions, external types and sets of imports.* An option a command does not use is a usage error.
+`format` prints the source in its [layout](Layout.md), which keeps comments and the author's line breaks; input and output must differ.
+*Since: Unreleased*; before, it printed the declarations anew. An option a command does not use is a usage error.
 `hash` prints the schema hash and, with parameters, the binding hash. A `--param` of `hash`
 or `dump` for a parameter the root does not reach fails with `schema.unknownName`, so that a
 misspelled name cannot go unnoticed; naming a parameter twice is a usage error. `dump` makes binary

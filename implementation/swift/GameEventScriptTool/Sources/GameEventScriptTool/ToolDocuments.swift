@@ -2,18 +2,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 import Foundation
+import GameEventScriptEditing
 @_spi(Compiler) @_spi(Tool) import GameEventScriptRuntime
 @_spi(Syntax) import GameEventScriptSyntax
 
 // Reads GES documents for the document commands and :show, with the Syntax module's explanation of an error.
 enum ToolDocuments {
-    struct Failure {
-        let line: Int
-        let column: Int
-        let code: String
-        let message: String
-    }
-
     // Reports each finding as `path(line,column): error code: message`, or without a place for the document as a whole.
     static func report(_ path: String, _ diagnostics: [GesDiagnostic], _ io: ToolIO) {
         for error in diagnostics {
@@ -22,23 +16,6 @@ enum ToolDocuments {
             io.line("\(place): error \(error.code): \(error.message)", toError: true)
         }
     }
-
-    // The document printed in the recommended layout in the entry order of its text, or nil with the error of reading it;
-    // other errors propagate.
-    static func formatText(_ text: String) throws -> (String?, Failure?) {
-        do {
-            return (try GesDocument.format(text, format: GesDocumentFormat(), limits: .stores), nil)
-        } catch let error as GesDocumentError {
-            return (nil, failure(error))
-        }
-    }
-
-    private static func failure(_ error: GesDocumentError) -> Failure {
-        let message = GesDocumentDiagnostic.explain(error.code, limitName: error.limitName, limitValue: error.limit ?? 0)
-        return Failure(line: error.line, column: error.column, code: error.code, message: message)
-    }
-
-    static func format(_ path: String, _ failure: Failure) -> String { "\(path)(\(failure.line),\(failure.column)): error \(failure.code): \(failure.message)" }
 }
 
 extension Tool {
@@ -187,21 +164,25 @@ extension Tool {
             if !quiet && failed == 0 && !documents.isEmpty { io.line(documents.count == 1 ? "Checked \(documents[0])." : "Checked \(documents.count) documents.") }
             return failed == 0 ? 0 : 1
         }
-        let input = try ToolFiles.source(paths[0])
+        let input = try ToolFiles.exactSource(paths[0])
         var text: String
-        // With --schema or a built-in schema, a document with a schema header is formatted as its check reads it, bare
-        // names included.
+        // With --schema or a built-in schema, a document with a schema header is checked first.
         let formatSchemas = try ToolDocumentSchemas.load(schemaArguments) ?? ToolDocumentSchemas.builtin()
-        if let header = ToolDocumentSchemas.header(input), try formatSchemas.checks(header) {
-            guard let formatted = formatSchemas.format(paths[0], input, header, GesDocumentFormat(blocks: blocks), io) else { return 1 }
-            text = formatted
-        } else {
-            guard !blocks || !schemaArguments.isEmpty else { throw ToolError.usage("--blocks needs --schema or a document whose header names a built-in schema.") }
-            let (formatted, failure) = try ToolDocuments.formatText(input)
-            guard let formatted else {
-                if let failure { io.line(ToolDocuments.format(paths[0], failure), toError: true) }
+        let formatHeader = ToolDocumentSchemas.header(input)
+        let checks = try formatSchemas.checks(formatHeader)
+        guard !blocks || checks || !schemaArguments.isEmpty else { throw ToolError.usage("--blocks needs --schema or a document whose header names a built-in schema.") }
+        if blocks && checks, let formatHeader {
+            // Blocks are another spelling, so the document is printed anew, without its comments.
+            guard let printed = formatSchemas.format(paths[0], input, formatHeader, GesDocumentFormat(blocks: true), io) else { return 1 }
+            if let comment = GesSourceFormatter.firstComment(input, kind: .document) {
+                let place = GesTextLines(input).place(of: comment)
+                io.line("\(paths[0])(\(place.line),\(place.column)): error format.comment: --blocks prints the document anew and would lose this comment.", toError: true)
                 return 1
             }
+            text = printed
+        } else {
+            if checks, let formatHeader, !formatSchemas.check(paths[0], input, formatHeader, .stores, io) { return 1 }
+            guard let formatted = formatted(paths[0], input, .document, try EditorConfig.options(of: paths[0], kind: .document)) else { return 1 }
             text = formatted
         }
         if let output {

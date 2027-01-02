@@ -18,6 +18,9 @@ const later = milliseconds => new Promise(resolve => setTimeout(resolve, millise
 class Position { constructor(line, character) { Object.assign(this, { line, character }); } }
 class Range { constructor(a, b, c, d) { Object.assign(this, typeof a === 'number' ? { start: new Position(a, b), end: new Position(c, d) } : { start: a, end: b }); } }
 class Diagnostic { constructor(range, message, severity) { Object.assign(this, { range, message, severity }); } }
+class CodeActionKind { constructor(value) { this.value = value; } append(part) { return new CodeActionKind(this.value ? this.value + '.' + part : part); } }
+CodeActionKind.Empty = new CodeActionKind('');
+class WorkspaceEdit { constructor() { this.edits = []; } insert(uri, position, text) { this.edits.push({ uri, position, text }); } }
 class EventEmitter {
     constructor() {
         this.listeners = new Set();
@@ -40,7 +43,7 @@ class CancellationTokenSource { constructor() { this.token = { isCancellationReq
 
 // The module with what the client needs for findings; an event it asks for exists, a class is empty and a registration does nothing.
 function createVscode(folder, document, cli) {
-    const events = new Map(), findings = new Map(), watchers = [], messages = [], providers = {}, sources = {};
+    const events = new Map(), findings = new Map(), watchers = [], messages = [], providers = {}, sources = {}, edits = [];
     const event = name => { if (!events.has(name)) events.set(name, new EventEmitter()); return events.get(name).event; };
     const open = (known, name) => new Proxy(known, { get(target, key) {
         if (key in target || typeof key === 'symbol') return target[key];
@@ -53,13 +56,15 @@ function createVscode(folder, document, cli) {
     const provide = kind => (_selector, provider) => { providers[kind] = provider; return disposable; };
     const say = async (...args) => { messages.push(args); };
     const vscode = open({
-        version: '1.94.0', Position, Range, Diagnostic, EventEmitter, Uri, CancellationTokenSource,
+        version: '1.94.0', Position, Range, Diagnostic, EventEmitter, Uri, CancellationTokenSource, CodeActionKind, WorkspaceEdit,
         StatusBarAlignment: { Right: 2 }, DiagnosticSeverity: { Error: 0, Warning: 1, Information: 2, Hint: 3 }, DiagnosticTag: {},
         env: { language: 'en', appName: 'Test', onDidChangeTelemetryEnabled: () => disposable },
         workspace: open({
             isTrusted: true, textDocuments: [document], notebookDocuments: [], workspaceFolders: [workspaceFolder], getWorkspaceFolder: () => workspaceFolder,
             getConfiguration: () => ({ get: (_name, value) => value, inspect: () => ({ globalValue: cli }) }),
             registerTextDocumentContentProvider(scheme, provider) { sources[scheme] = provider; return disposable; },
+            async openTextDocument(uri) { return { getText: () => fs.readFileSync(uri.fsPath, 'utf8') }; },
+            async applyEdit(edit) { edits.push(...edit.edits); return true; },
             createFileSystemWatcher(pattern) { watchers.push(pattern.pattern ?? pattern); return { onDidCreate: () => disposable, onDidChange: () => disposable, onDidDelete: () => disposable, dispose() {} }; },
         }, 'workspace.'),
         window: open({
@@ -68,12 +73,13 @@ function createVscode(folder, document, cli) {
         }, 'window.'),
         languages: open({
             registerCompletionItemProvider: provide('completion'), registerHoverProvider: provide('hover'), registerDefinitionProvider: provide('definition'), registerReferenceProvider: provide('uses'),
+            registerDocumentFormattingEditProvider: provide('formatting'), registerDocumentRangeFormattingEditProvider: provide('rangeFormatting'), registerCodeActionsProvider: provide('actions'),
             match: (selector, text) => selector.some?.(part => part.language === text.languageId && (!part.scheme || part.scheme === text.uri.scheme)) ? 10 : 0,
             createDiagnosticCollection: () => ({ set(uri, value) { findings.set(uri.toString(), value); }, delete(uri) { findings.delete(uri.toString()); }, clear() {}, dispose() {} }),
         }, 'languages.'),
         commands: open({ registerCommand: () => disposable }, 'commands.'),
     }, '');
-    return { vscode, events, findings, watchers, messages, item, providers, sources };
+    return { vscode, events, findings, watchers, messages, item, providers, sources, edits };
 }
 
 test('the packaged client shows the findings and the help of the real server while the user types', { skip }, async t => {
@@ -81,7 +87,7 @@ test('the packaged client shows the findings and the help of the real server whi
     t.after(() => fs.rmSync(folder, { recursive: true, force: true }));
     const cli = path.join(folder, 'dotnet-ges');
     fs.writeFileSync(cli, `#!/bin/sh\nexec dotnet '${tool}' "$@"\n`, { mode: 0o755 });
-    fs.writeFileSync(path.join(folder, 'build.gesd'), ":Schema(:GesBuild)\nsteps: [scripts #all, files: ['*.ges']]\n");
+    fs.writeFileSync(path.join(folder, 'build.gesd'), ":Schema(:GesBuild)\nsteps: [scripts #all, files: ['*.ges'], headers #license, files: ['new/*'], lines: ['Copyright 2026 Ada']]\n");
     fs.writeFileSync(path.join(folder, 'a.ges'), 'on Main(args) { emit ConsoleOut(1) }\n');
     const document = { languageId: 'ges', version: 1, isDirty: true, uri: Uri.file(path.join(folder, 'a.ges')), text: "on Main(args) {\n  emit ConsoleOut('é😀', nope)\n}\n", getText() { return this.text; } };
     const h = createVscode(folder, document, cli);
@@ -121,8 +127,18 @@ test('the packaged client shows the findings and the help of the real server whi
     await found([['validate.unresolvedVariable', 1, 18]]);
     // The server's completion stands in for that of the syntax, and a source of GES has a text.
     assert.equal(isSyntaxOnly, false);
-    assert.deepEqual(Object.keys(h.providers).sort(), ['completion', 'definition', 'hover', 'uses']);
+    assert.deepEqual(Object.keys(h.providers).sort(), ['actions', 'completion', 'definition', 'formatting', 'hover', 'rangeFormatting', 'uses']);
     const source = h.sources.ges.provideTextDocumentContent({ toString: () => 'ges:/ges.geometry.gess' });
     assert.match(await source, /^module ges\.geometry$/m);
+    // Only a new file that is empty gets the header, and only as an edit of the editor.
+    fs.mkdirSync(path.join(folder, 'new'));
+    const files = [['a.ges', ''], ['b.gess', 'schema :A as {}\n'], ['c.txt', ''], ['d.gesd', '']].map(([name, text]) => {
+        fs.writeFileSync(path.join(folder, 'new', name), text);
+        return Uri.file(path.join(folder, 'new', name));
+    });
+    h.events.get('workspace.onDidCreateFiles').fire({ files });
+    for (let waited = 0; waited < 20000 && h.edits.length < 2; waited += 50) await later(50);
+    assert.deepEqual(h.edits.map(edit => [path.basename(edit.uri.fsPath), edit.position.line, edit.text]), [['a.ges', 0, '// Copyright 2026 Ada\n'], ['d.gesd', 0, '// Copyright 2026 Ada\n']]);
+    assert.equal(fs.readFileSync(files[0].fsPath, 'utf8'), '');
     await server.stop();
 });

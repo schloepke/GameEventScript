@@ -8,9 +8,9 @@ import GameEventScriptRuntime
 let capabilities = [
     "compiler", "program-binary", "bytecode-snapshot", "host", "vm", "observer", "publish-sink", "external-types", "native-handlers", "value-api", "message-api", "document-api", "schema-api", "network-api", "literal-parsing",
     "external-values", "network-datagram", "network-encryption", "network-client-stores", "network-server-end", "network-resume", "network-store-views", "network-leases", "network-id-values", "network-id-spelling", "lazy-records",
-    "message-derivation", "temporal", "commit-writer", "extension-check", "external-declarations", "function-calls", "message-check",
+    "message-derivation", "temporal", "commit-writer", "extension-check", "external-declarations", "function-calls", "message-check", "formatting",
 ]
-let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"]
+let kinds = ["bytecodeSnapshot", "compileError", "bytecode", "compileMetadata", "programBinary", "scriptApi", "loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi", "formatting"]
 let identity = ["id": "swift", "version": "development"]
 let maxBytes = 32 * 1024 * 1024
 
@@ -64,7 +64,7 @@ do {
             do {
                 if let provider {
                     observations[id] = try provider.observation(test)
-                } else if ["loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi"].contains(kind) {
+                } else if ["loadError", "valueApi", "messageApi", "documentApi", "schemaApi", "networkApi", "functionApi", "formatting"].contains(kind) {
                     observations[id] = try ApiObservations.run(test)
                 } else if kind == "editing" {
                     // The runner skips the case for the missing capability; its sources still serve the comparison of trees.

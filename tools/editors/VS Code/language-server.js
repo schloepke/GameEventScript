@@ -201,6 +201,25 @@ function registerLanguageServer(vscode, context, output, { completions, load = (
         syntaxOnly ??= completions?.();
     }
 
+    // A file that the user creates in VS Code gets the header of its `headers` step, as an edit that is not saved. Only an empty one does.
+    async function insertHeaders(files) {
+        for (const uri of files) {
+            if (uri.scheme !== 'file' || !LANGUAGES.includes(path.extname(uri.fsPath).slice(1).toLowerCase())) continue;
+            if (!client?.initializeResult?.capabilities?.experimental?.gesFeatures?.includes('header')) return;
+            try {
+                const document = await vscode.workspace.openTextDocument(uri);
+                if (document.getText() !== '') continue;
+                const text = (await client.sendRequest('ges/header', { uri: uri.toString() }))?.text;
+                if (!text || document.getText() !== '') continue;
+                const edit = new vscode.WorkspaceEdit();
+                edit.insert(uri, new vscode.Position(0, 0), text);
+                await vscode.workspace.applyEdit(edit);
+            } catch (error) {
+                output.appendLine(error.message);
+            }
+        }
+    }
+
     const queue = (...steps) => work = steps.reduce((before, step) => before.then(step), work);
     context.subscriptions.push(item,
         // The schemas of GES have no file. A definition in one opens its text, which the server gives, as a read-only document.
@@ -209,6 +228,7 @@ function registerLanguageServer(vscode, context, output, { completions, load = (
         }),
         { dispose() { syntaxOnly?.dispose(); traceOutput?.dispose(); } },
         vscode.window.onDidChangeActiveTextEditor(show),
+        vscode.workspace.onDidCreateFiles(event => insertHeaders(event.files)),
         vscode.workspace.onDidGrantWorkspaceTrust(() => queue(start)),
         vscode.workspace.onDidChangeConfiguration(event => {
             if (event.affectsConfiguration('ges.languageServer') || event.affectsConfiguration('ges.cliPath')) queue(stop, start);

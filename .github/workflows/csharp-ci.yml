@@ -105,6 +105,8 @@ jobs:
           python3 scripts/test-hidden-findings.py --documents --breaks 10000
           python3 scripts/test-hidden-findings.py --documents --mutants 10000
           python3 scripts/test-editing.py
+          python3 scripts/test-format-roundtrip.py --self-test
+          python3 scripts/test-format-roundtrip.py --port csharp
 
       - name: Run shared corpus and managed allocation gate
         run: sh scripts/test-csharp-conformance.sh
@@ -132,6 +134,7 @@ jobs:
         run: |
           python3 scripts/test-cli-build.py --self-test
           python3 scripts/test-cli-build.py --csharp artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
+          python3 scripts/test-cli-format.py --self-test --csharp artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
           python3 scripts/test-lsp.py --self-test
           python3 scripts/test-lsp.py dotnet artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll
 

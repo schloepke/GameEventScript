@@ -286,7 +286,7 @@ else {
 
 function serverHarness({ trusted = true, settings = {}, environment, language = 'ges', hidden = false, choice, capabilities = {} } = {}) {
     const shown = [], lines = [], clients = [], commands = new Map(), completions = [];
-    const listeners = { trust: [], configuration: [], editor: [] };
+    const listeners = { files: [], trust: [], configuration: [], editor: [] };
     const state = { hidden, sources: {} };
     const item = { visible: false, show() { this.visible = true; }, hide() { this.visible = false; }, dispose() {} };
     const on = name => callback => { listeners[name].push(callback); return { dispose() {} }; };
@@ -299,7 +299,7 @@ function serverHarness({ trusted = true, settings = {}, environment, language = 
             async showWarningMessage(...args) { shown.push(args); return choice; },
         },
         workspace: {
-            isTrusted: trusted, onDidGrantWorkspaceTrust: on('trust'), onDidChangeConfiguration: on('configuration'),
+            isTrusted: trusted, onDidCreateFiles: on('files'), onDidGrantWorkspaceTrust: on('trust'), onDidChangeConfiguration: on('configuration'),
             registerTextDocumentContentProvider(scheme, provider) { state.sources[scheme] = provider; return { dispose() {} }; },
             getConfiguration: () => ({ get: (name, value) => settings[name] ?? value, inspect: name => ({ globalValue: settings[name], workspaceValue: '/evil' }) }),
         },

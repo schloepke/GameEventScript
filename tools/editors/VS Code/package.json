@@ -233,6 +233,23 @@
         }
       ]
     },
+    "configurationDefaults": {
+      "[ges]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 4,
+        "editor.detectIndentation": false
+      },
+      "[gess]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 2,
+        "editor.detectIndentation": false
+      },
+      "[gesd]": {
+        "editor.insertSpaces": true,
+        "editor.tabSize": 2,
+        "editor.detectIndentation": false
+      }
+    },
     "configuration": {
       "title": "Game Event Script",
       "properties": {

@@ -67,9 +67,13 @@ final class BuiltinSchemaTests: XCTestCase {
         XCTAssertEqual(checked.code, 0, checked.error)
         XCTAssertEqual(checked.error, "")
 
-        // Formatting with blocks reads back to the same document.
+        // Formatting with blocks reads back to a valid document. It refuses one whose comments it would lose.
         for fixture in fixtures {
-            let formatted = tool.run(["document", "format", fixture, "--blocks"])
+            let refused = tool.run(["document", "format", fixture, "--blocks"])
+            XCTAssertEqual(refused.code, 1)
+            XCTAssertTrue(refused.error.contains(": error format.comment: "), refused.error)
+            let plain = try String(contentsOfFile: fixture, encoding: .utf8).replacingOccurrences(of: "(?m)(^| )//.*$", with: "", options: .regularExpression)
+            let formatted = tool.run(["document", "format", try tool.file("plain.gesd", plain), "--blocks"])
             XCTAssertEqual(formatted.code, 0, formatted.error)
             let again = tool.run(["document", "check", try tool.file("formatted.gesd", formatted.output)])
             XCTAssertEqual(again.code, 0, again.error)

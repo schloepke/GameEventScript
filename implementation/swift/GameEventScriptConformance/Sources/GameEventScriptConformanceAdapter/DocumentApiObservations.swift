@@ -10,7 +10,10 @@ enum DocumentApiObservations {
         var result: [String: Any] = [:]
         let document: GesDocument?
         if let text = input["text"]?.stringValue {
-            let (read, observation) = try self.read(text)
+            // Only the printed text is asked for, for values that an observation cannot hold (scripts/test-constructor-forms.py).
+            let isOnlyPrinted = input["onlyPrinted"] != nil
+            let (read, observation) = try self.read(text, hasValue: !isOnlyPrinted)
+            if isOnlyPrinted, let read { return ["status": "ok", "document": ["printed": read.text(format: try format(input.required("print")))]] }
             document = read
             result["read"] = observation
         } else {
@@ -30,10 +33,10 @@ enum DocumentApiObservations {
     }
 
     // Only document errors are observations; any other failure is an adapter error, like an exception in C#.
-    private static func read(_ text: String) throws -> (GesDocument?, [String: Any]) {
+    private static func read(_ text: String, hasValue: Bool = true) throws -> (GesDocument?, [String: Any]) {
         do {
             let document = try GesDocument(parsing: text)
-            let value = try RuntimeValues.encode(document.value)
+            let value: Any = hasValue ? try RuntimeValues.encode(document.value) : NSNull()
             return (document, ["value": value, "schema": encode(document.schema)])
         } catch let error as GesDocumentError {
             var observed: [String: Any] = ["code": String(error.code.dropFirst("document.".count)), "line": error.line, "column": error.column]

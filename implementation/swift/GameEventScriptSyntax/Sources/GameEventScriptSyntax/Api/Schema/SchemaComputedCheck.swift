@@ -742,7 +742,7 @@ extension GesFileScope {
                 throw error(
                     Code.invalidExpression,
                     syntax.offset,
-                    "\(Self.describe(left)) \(GesSchemaFormatter.symbol(syntax.binary)) \(Self.describe(right)) has no value; a percentage stands right of a number or beside another percentage."
+                    "\(Self.describe(left)) \(GesSchemaExpressionText.symbol(syntax.binary)) \(Self.describe(right)) has no value; a percentage stands right of a number or beside another percentage."
                 )
             }
             return Self.flags(syntax.binary == .add ? .add : .subtract, left.type, a, left, right, a == b, a.acceptsPercentage, false)
@@ -846,7 +846,7 @@ extension GesFileScope {
             throw error(
                 Code.invalidExpression,
                 syntax.offset,
-                "\(Self.describe(left)) \(GesSchemaFormatter.symbol(syntax.binary)) \(Self.describe(right)) has no value; tags and handles take only = and <>."
+                "\(Self.describe(left)) \(GesSchemaExpressionText.symbol(syntax.binary)) \(Self.describe(right)) has no value; tags and handles take only = and <>."
             )
         }
         if left.type != right.type || (left.type == .handle && left.handle!.name != right.handle!.name) { throw different(syntax.children[1], left, right) }
@@ -933,7 +933,7 @@ extension GesFileScope {
     /// The arithmetic of vectors and points as the virtual machine has it: vectors add and subtract, a point moves by a vector,
     /// two points subtract to a vector, and a vector scales by a number, with the product or quotient unit, or a percentage.
     private func spatialBinary(_ syntax: GesSchemaExpressionSyntax, _ left: GesComputedNode, _ right: GesComputedNode) throws -> Checked {
-        let spelled = "\(Self.describe(left)) \(GesSchemaFormatter.symbol(syntax.binary)) \(Self.describe(right)) has no value"
+        let spelled = "\(Self.describe(left)) \(GesSchemaExpressionText.symbol(syntax.binary)) \(Self.describe(right)) has no value"
         switch syntax.binary {
         case .add, .subtract:
             let subtract = syntax.binary == .subtract
@@ -1175,6 +1175,6 @@ extension GesFileScope {
     }
 
     private func units(_ syntax: GesSchemaExpressionSyntax, _ left: GesComputedNode, _ right: GesComputedNode) -> GesSchemaError {
-        error(Code.unitMismatch, syntax.offset, "\(Self.describe(left)) \(GesSchemaFormatter.symbol(syntax.binary)) \(Self.describe(right)) has no unit of the closed unit set.")
+        error(Code.unitMismatch, syntax.offset, "\(Self.describe(left)) \(GesSchemaExpressionText.symbol(syntax.binary)) \(Self.describe(right)) has no unit of the closed unit set.")
     }
 }

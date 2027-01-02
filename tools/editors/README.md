@@ -64,7 +64,7 @@ completion plugin loads its shared data from `Packages/GameEventScript`.
 Restart Sublime Text or reload the package, then open a `.ges`, `.gesa`, `.gesd` or `.gess` file.
 `.gesd` files have their own build system: Check runs `ges document check`, the
 Format variant `ges document format`. `.gess` files have one too: Check runs
-`ges schema check`, the Format variant `ges schema format`.
+`ges schema check`, the Format variant `ges schema format`. Both Format variants show the [layout](../../specs/Layout.md) and change no file.
 
 ## bat installation
 

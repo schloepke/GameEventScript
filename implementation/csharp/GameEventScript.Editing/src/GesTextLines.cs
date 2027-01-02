@@ -53,6 +53,15 @@ internal sealed class GesTextLines
         return offset;
     }
 
+    // The place of an offset as a finding names it.
+    internal (int Line, int Column) PlaceOf(int offset)
+    {
+        var (line, character) = Place(offset);
+        var column = 1;
+        for (var index = line == 0 ? GesDocumentLines.Start(Text) : offset - character; index < offset; index += GesText.ScalarUtf16LengthAt(Text, index)) column++;
+        return (line + 1, column);
+    }
+
     // The end of a line before its line break.
     private int End(int line)
     {

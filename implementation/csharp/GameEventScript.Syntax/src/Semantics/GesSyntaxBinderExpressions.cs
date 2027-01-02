@@ -889,6 +889,7 @@ internal sealed partial class GesSyntaxBinder
     {
         var c = new Cursor(this, node);
         c.Expect(TypeName);
+        c.SkipNewLines();
         c.Expect(LeftBracket);
         c.SkipNewLines();
         c.Expect(SelectorSelect);

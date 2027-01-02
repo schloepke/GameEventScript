@@ -12,6 +12,8 @@ build=(--disable-build-manifest-caching)
 
 swift test --package-path "$ges_root/implementation/swift/GameEventScriptSyntax" \
     --scratch-path "$ges_root/artifacts/swift/linux/syntax" "${build[@]}" --configuration debug
+swift test --package-path "$ges_root/implementation/swift/GameEventScriptEditing" \
+    --scratch-path "$ges_root/artifacts/swift/linux/editing" "${build[@]}" --configuration debug
 swift test --package-path "$ges_root/implementation/swift/GameEventScriptGenerator" \
     --scratch-path "$ges_root/artifacts/swift/linux/generator" "${build[@]}" --configuration debug
 swift test --package-path "$ges_root/implementation/swift/GameEventScriptNetwork" \
@@ -34,3 +36,4 @@ python3 "$ges_root/scripts/test-cli-delayed.py" "$ges_root/artifacts/swift/linux
 python3 "$ges_root/scripts/test-cli-editor.py" "$ges_root/artifacts/swift/linux/tool/debug/ges"
 python3 "$ges_root/scripts/test-cli-bench.py" --swift "$ges_root/artifacts/swift/linux/tool/debug/ges"
 python3 "$ges_root/scripts/test-cli-build.py" --swift "$ges_root/artifacts/swift/linux/tool/debug/ges"
+python3 "$ges_root/scripts/test-cli-format.py" --swift "$ges_root/artifacts/swift/linux/tool/debug/ges"

@@ -30,7 +30,6 @@ enum SchemaApiObservations {
             if let checks = input["checkExtensions"]?.arrayValue { result["extensionIssues"] = try checks.map { try checkExtensions(set, $0) } }
             if let checks = input["checkExternalTypes"]?.arrayValue { result["externalIssues"] = try checks.map { try checkExternalTypes(set, $0) } }
             if input["checkImportSets"]?.boolValue == true { result["importSetIssues"] = set.checkImportSets().map(describe) }
-            if input["format"]?.boolValue == true { result["formatted"] = sources.map { GesSchemaFormatter.print(GesSchemaSourceReader.read($0.text)) } }
             let parameters = GesSchemaParameters()
             for parameter in input["parameters"]?.arrayValue ?? [] {
                 let name = parameter["name"]?.stringValue ?? ""

@@ -173,8 +173,7 @@ schema :Squad as {
 ```
 
 It means the same as on one line. Break before a clause, such as `max`, `between`, `step`, `optional` or `default`, never inside one; a
-line that starts with a word and a colon, such as `key: :Text`, is always the next field. `ges schema format` writes
-fields wider than 100 characters this way. See [clauses across lines](../../specs/Schemas.md#clauses-across-lines).
+line that starts with a word and a colon, such as `key: :Text`, is always the next field. See [clauses across lines](../../specs/Schemas.md#clauses-across-lines).
 
 ## 4. Share values with constants and parameters
 
@@ -566,8 +565,8 @@ body: column gap: 2 {
 }
 ```
 
-Formatting keeps records as Maps unless you ask for blocks. To convert existing documents once, format them
-with their schema and `--blocks`; without `--blocks` the same command turns blocks back into Maps:
+Formatting changes only white space, so records stay Maps and blocks stay blocks. To convert existing documents once, format them
+with their schema and `--blocks`. This prints the document anew, so it refuses one with comments:
 
 ```sh
 ges document format views/main.gesd --schema view.gess --blocks -o views/main.gesd
@@ -720,7 +719,7 @@ damage bit=17 width=10 value=25
 bytes 4
 ```
 
-Also useful are `ges schema format`, which prints the recommended layout, and `ges schema canonical`,
+Also useful are [`ges format`](Editors.md#format-your-files), which lays your schemas out, and `ges schema canonical`,
 which prints exactly what the hash covers.
 
 ## 12. Send only what changed
@@ -1228,7 +1227,7 @@ extension :navigation {
 `optional` marks a value that may be `nothing`, `_` an argument without a label, and `:Nothing` a function that gives no
 value. Limits such as `max 32` stay out; put them into a named type when they matter to a reader.
 
-The block is a description. `ges schema check` finds mistakes in it, `ges schema format` prints it, and your code reads it:
+The block is a description. `ges schema check` finds mistakes in it, and your code reads it:
 
 ```csharp
 foreach (var extension in schemas.Extensions)

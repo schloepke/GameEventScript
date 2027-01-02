@@ -85,8 +85,8 @@ def programs(requests):
     """Unique (sources, debug) programs of the corpus, each with the first case ID that uses it."""
     unique = {}
     for case in requests["cases"]:
-        if case.get("kind") == "editing":
-            continue  # Texts that somebody is writing; the mutants compare broken sources.
+        if case.get("kind") in ("editing", "formatting"):
+            continue  # Texts that somebody is writing or formats; the mutants compare broken sources.
         groups = {}
         for source in case.get("sources", []):
             groups.setdefault(source.get("program", "main"), []).append((source["name"], source["text"]))

@@ -14,7 +14,7 @@ version="$(swift --version 2>/dev/null | sed -n 's/.*Swift version \([0-9][0-9.]
 work="$ges_root/artifacts/swift/linux-build/${version:-unknown}"
 build=(--disable-build-manifest-caching)
 
-for package in GameEventScriptSyntax GameEventScriptRuntime GameEventScriptCompiler GameEventScriptGenerator GameEventScriptNetwork \
+for package in GameEventScriptSyntax GameEventScriptEditing GameEventScriptRuntime GameEventScriptCompiler GameEventScriptGenerator GameEventScriptNetwork \
     GameEventScriptNetworkSockets GameEventScriptSwiftBridge; do
     swift build --package-path "$ges_root/implementation/swift/$package" --scratch-path "$work/$package" "${build[@]}"
 done

@@ -315,6 +315,9 @@ encoding as `bytes`, or the wire error of either step.
 An `editing` case transmits `api: {documents, questions}`, each question as `{ask, source, offset}` with the place in UTF-16 units, and gets
 `{status: "ok", answers}` with one answer for each.
 
+A `formatting` case transmits `api: {language, options, texts}`, every setting with its value or `null`, and the expected text behind the given one, because
+it has to stay as it is. The adapter answers `{status: "ok", results}` with `{text}` or `{errors}` for each text.
+
 A `functionApi` case transmits `api: {seed, limits, steps}` with the scripted calls of
 [MarkdownFormat](../../specs/Conformance/MarkdownFormat.md#functionapi); the adapter reports `functions`, the list of trace lines.
 Defensive-copy cases mutate the source array after constructing a List, Dice,

@@ -101,10 +101,14 @@ public sealed class GameEventScriptBuiltinSchemaTests
         Assert.AreEqual(0, checkedFiles.ExitCode, checkedFiles.StandardError);
         Assert.AreEqual(string.Empty, checkedFiles.StandardError);
 
-        // Formatting with blocks reads back to the same document.
+        // Formatting with blocks reads back to a valid document. It refuses one whose comments it would lose.
         foreach (var fixture in fixtures)
         {
-            var formatted = Run("document", "format", fixture, "--blocks");
+            var refused = Run("document", "format", fixture, "--blocks");
+            Assert.AreEqual(1, refused.ExitCode);
+            StringAssert.Contains(refused.StandardError, ": error format.comment: ");
+            File.WriteAllText(Path.Combine(_directory, "plain.gesd"), System.Text.RegularExpressions.Regex.Replace(File.ReadAllText(fixture), "(?m)(^| )//.*$", ""));
+            var formatted = Run("document", "format", "plain.gesd", "--blocks");
             Assert.AreEqual(0, formatted.ExitCode, formatted.StandardError);
             File.WriteAllText(Path.Combine(_directory, "formatted.gesd"), formatted.StandardOutput);
             var again = Run("document", "check", "formatted.gesd");

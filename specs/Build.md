@@ -731,7 +731,7 @@ schema set holds the source text. A document header `:Schema(:Name)` resolves:
    providers declare is `schema.ambiguousName`.
 
 A name that neither declares behaves as before: with `--schema` it is `schema.unknownName`, without it the document is
-only read. `document check`, `document format` (also with `--blocks`) and the console's `:show` use the built-in
+only read. `document check`, `document format`, also with `--blocks`, and the console's `:show` use the built-in
 schemas, so `ges document check build.gesd` checks a build file without `--schema`. A later schema library becomes one
 more provider without changing this resolution.
 

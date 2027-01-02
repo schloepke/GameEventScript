@@ -107,7 +107,7 @@ public sealed class GameEventScriptDocumentCommandTests
         Assert.AreEqual((0, Lines("Checked store @Tide: 1 entry.", "Checked tide.gesd.")), (result.ExitCode, result.StandardOutput), result.StandardError);
     }
 
-    /// <summary>Verifies that format and :show take every document up to the limits of a host's stores.</summary>
+    /// <summary>Verifies that format and :show take long documents, up to the limits of a host's stores where a schema checks them.</summary>
     [TestMethod]
     public void FormatAndShowTakeLongDocuments()
     {
@@ -128,19 +128,16 @@ public sealed class GameEventScriptDocumentCommandTests
 
         Write("note.gesd", ":Schema(:Note)\nn: 1" + new string(' ', 16_777_216));
         const string error = "note.gesd(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (16777216).";
-        foreach (var arguments in new[] { new[] { "document", "format", "note.gesd" }, ["document", "format", "note.gesd", "--schema", "items.gess"] })
-        {
-            var refused = Run(arguments);
-            Assert.AreEqual((1, Lines(error)), (refused.ExitCode, refused.StandardError));
-        }
+        var refused = Run("document", "format", "note.gesd", "--schema", "items.gess");
+        Assert.AreEqual((1, Lines(error)), (refused.ExitCode, refused.StandardError));
     }
 
-    /// <summary>Verifies that format prints the document's recommended layout, which reads back to an equal document.</summary>
+    /// <summary>Verifies that format prints the document in its layout with its comments, which reads back to an equal document.</summary>
     [TestMethod]
-    public void FormatPrintsAndWritesTheRecommendedLayout()
+    public void FormatPrintsAndWritesTheLayout()
     {
-        Write("valid.gesd", Valid);
-        const string expected = ":Schema(:DriveUnit)\nid: \"drive\"\nmass: 550kg\nready: true\nmount: :Vector(x: 0m, y: -0.8m, z: 0m)\n";
+        Write("valid.gesd", Valid.Replace(": ", ":  ") + "\n\n");
+        const string expected = Valid;
         var printed = Run("document", "format", "valid.gesd");
         Assert.AreEqual(0, printed.ExitCode, printed.StandardError);
         Assert.AreEqual(expected, printed.StandardOutput);
@@ -297,8 +294,8 @@ public sealed class GameEventScriptDocumentCommandTests
     }
 
     /// <summary>
-    /// Verifies that format with <c>--schema</c> formats a document with a schema header as its check reads it, writing bare
-    /// names bare again, and reports the check's first error; without <c>--schema</c> a bare name stays a reading error.
+    /// Verifies that format with <c>--schema</c> checks a document with a schema header first and reports the errors of this
+    /// check, and that its bare names stay bare; without <c>--schema</c> only its syntax is checked.
     /// </summary>
     [TestMethod]
     public void FormatWithSchemasWritesBareNames()
@@ -311,7 +308,7 @@ public sealed class GameEventScriptDocumentCommandTests
         Write("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: mode]\n");
         var formatted = Run("document", "format", "view.gesd", "--schema", "view.gess");
         Assert.AreEqual(0, formatted.ExitCode, formatted.StandardError);
-        Assert.AreEqual(":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n", formatted.StandardOutput);
+        Assert.AreEqual(":Schema(:View)\nsource: @Generator // the generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n", formatted.StandardOutput);
 
         Write("out.gesd", "");
         var written = Run("document", "format", "view.gesd", "--schema", "view.gess", "-o", "out.gesd");
@@ -324,13 +321,12 @@ public sealed class GameEventScriptDocumentCommandTests
         StringAssert.StartsWith(unknown.StandardError, "unknown.gesd(4,14): error document.unknownName: ");
 
         var plain = Run("document", "format", "view.gesd");
-        Assert.AreEqual(1, plain.ExitCode);
-        StringAssert.StartsWith(plain.StandardError, "view.gesd(2,9): error document.");
+        Assert.AreEqual((0, formatted.StandardOutput), (plain.ExitCode, plain.StandardOutput), plain.StandardError);
     }
 
     /// <summary>
     /// Verifies that format with <c>--schema</c> and <c>--blocks</c> writes the records of a schema with a block form as
-    /// blocks, which format without <c>--blocks</c> writes back as the records the document wrote as Maps.
+    /// blocks, and that format without it keeps the blocks and comments of a document.
     /// </summary>
     [TestMethod]
     public void FormatWithBlocksWritesBlocks()
@@ -344,11 +340,11 @@ public sealed class GameEventScriptDocumentCommandTests
         Assert.AreEqual(0, formatted.ExitCode, formatted.StandardError);
         Assert.AreEqual(blocks, formatted.StandardOutput);
 
-        Write("blocks.gesd", blocks);
-        var back = Run("document", "format", "blocks.gesd", "--schema", "view.gess");
-        Assert.AreEqual(0, back.ExitCode, back.StandardError);
-        Assert.AreEqual(":Schema(:View)\nbody: [\n  kind: #column\n  gap: 2\n  children: [\n    [kind: #row, path: \"rows\", children: [[kind: #text, path: \"label\"], [kind: #spacer]]]\n"
-            + "    [kind: #row, children: []]\n  ]\n]\n", back.StandardOutput);
+        // The comments and the spelling of a document stay without --blocks, which would lose a comment.
+        Write("blocks.gesd", blocks + "// The end.\n");
+        Assert.AreEqual(blocks + "// The end.\n", Run("document", "format", "blocks.gesd", "--schema", "view.gess").StandardOutput);
+        var refused = Run("document", "format", "blocks.gesd", "--schema", "view.gess", "--blocks");
+        Assert.AreEqual((1, Lines("blocks.gesd(9,1): error format.comment: --blocks prints the document anew and would lose this comment.")), (refused.ExitCode, refused.StandardError));
     }
 
     /// <summary>

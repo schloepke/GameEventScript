@@ -7,7 +7,7 @@
 
 The language server of `dotnet ges` shows errors and warnings while you type, in scripts, schemas, documents and build
 files. It shows what `ges build --check` would report, also for texts you have not saved. It also helps while you write: it completes
-names, explains them, and finds their declarations and uses.
+names, explains them, and finds their declarations and uses. It lays your files out and inserts missing headers.
 
 ## Install the server
 
@@ -65,10 +65,64 @@ The list offers the message `Fire` of your schemas and writes `Fire(at: )` with 
 A type makes the list better: write `on Hit(target as @Unit)`, and behind `target.` stand the fields of a unit. Names that a script does not
 import are not offered.
 
+## Format your files
+
+The command **Format Document** of your editor lays a script, schema, document or build file out. `ges format` of both CLIs does the same:
+
+```sh
+ges format scripts schemas data
+ges format --check .
+```
+
+The first command rewrites the files that need it, the second only names them and fails, which suits a build server.
+
+```ges
+on Hit(part,damage) {
+  if damage>10 {
+  emit Fire( at: part )      // too much
+  }
+}
+```
+
+becomes
+
+```ges
+on Hit(part, damage) {
+    if damage > 10 {
+        emit Fire(at: part) // too much
+    }
+}
+```
+
+Only white space changes. Your comments, your line breaks and the order of everything stay, and comments in a column stay in a column. A file with
+syntax errors is left alone.
+
+Scripts get four spaces per level, schemas and documents two. An [`.editorconfig`](https://editorconfig.org) file changes that for editors and
+the command line alike:
+
+```ini
+root = true
+
+[*.ges]
+indent_size = 2
+max_line_length = 140
+```
+
+With `max_line_length` long lines are broken, one entry per line; without it they stay. The [layout](../../specs/Layout.md) lists all rules and
+settings.
+
+## Headers
+
+A [`headers` step](Build.md#check-license-headers) of your build file says which lines every file starts with. A file without them shows
+a finding with the quick fix **Insert header**. In VS Code a file you create gets them by itself.
+
 ## Visual Studio Code
 
 1. Install the [extension](../../tools/editors/VS%20Code/README.md).
 2. Open the folder of your project and trust it.
+
+The Tab key uses four spaces in scripts and two in schemas and documents. If your `.editorconfig` says something else, install the extension
+**EditorConfig** for the Tab key as well. To format whenever you save, switch on `editor.formatOnSave`.
 
 The status bar shows `GES` with the version of the server. Hover over it to see which step checks the open file. Click it
 for the log. After you install or update the CLI, run **GES: Restart Language Server**.

@@ -20,7 +20,7 @@ Ids of several values (specs/Schemas.md#ids-of-several-values): random values gi
 ports, and a seeded changed text is an id exactly when the oracle writes its value back to the same text.
 
 Extension blocks (specs/Schemas.md#extensions): seeded broken variants of the corpus sources give the same error code and
-position, or the same description and formatted text, in both ports; so do those of external types
+position, or the same description, in both ports; so do those of external types
 (specs/Schemas.md#external-types).
 
 Added fields (specs/Schemas.md#added-fields): broken variants of their sources do so too, with the hashes of what they add.
@@ -941,8 +941,9 @@ def suite(cases):
         ids = api.get('ids', {})
         wanted = block({'ids': {name: [None] * len(items) for name, items in ids.items()}}, 2) if ids else '\n  canonical: ""\n'
         requires = 'requires:\n  optional: [external-declarations]\n' if 'externals' in api else ''
-        if 'format' in api:
-            wanted = block({**{key: [] for key in ('extensions', 'externals', 'importSets') if key in api}, **({'modules': {'names': [], 'declarations': {}}} if 'modules' in api else {}), 'formatted': [''] * len(api['sources'])}, 2)
+        described = {key: [] for key in ('extensions', 'externals', 'importSets') if key in api} | ({'modules': {'names': [], 'declarations': {}}} if 'modules' in api else {})
+        if described:
+            wanted = block(described, 2)
         body += f'\n---\n\n## Test: {identifier}\n\nExchange.\n\n### Case description\n\n```yaml\ngesBlock: case\nid: {identifier}\n{requires}schemaApi:{block(api, 2)}```\n\n### Expectation\n\n```yaml\ngesBlock: expect\nschema:{wanted}```\n'
     return head + body
 
@@ -1177,14 +1178,14 @@ def variant_cases(rng, count, suite, name, observed):
             else:
                 tokens[at] = rng.choice(pool)
         sources[position] = ''.join(tokens)
-        cases.append((f'{name}-{index}', {'sources': sources, 'format': True, **observed(''.join(sources))}))
+        cases.append((f'{name}-{index}', {'sources': sources, **observed(''.join(sources))}))
     return cases
 
 
 def described_target(text):
     """Describe the first schema a block extends, whose hashes cover what the blocks add."""
     target = re.search(r'extend schema :(\w+)', text)
-    return {'root': target[1], 'bind': False, 'describe': True} if target else {}
+    return {'extensions': True, **({'root': target[1], 'bind': False, 'describe': True} if target else {})}
 
 
 def main():

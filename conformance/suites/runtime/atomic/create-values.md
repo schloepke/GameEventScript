@@ -1122,3 +1122,66 @@ steps:
               type: ":Number.int64"
               value: "40"
 ```
+
+---
+
+## Test: expressions-over-several-lines
+
+The bracket of `:Dice[`, `:Bytes[` and `:List[` may stand on the line below its type, and every part of `clamp` on a line of its own.
+
+### Case description
+
+```yaml
+gesBlock: case
+id: several-lines
+kind: scriptApi
+level: atomic
+```
+
+### Source code under test
+
+```ges
+module severallines
+on Start {
+  let rolls be :Dice
+    [2, 3]
+  let bytes be :Bytes
+    [1, 2, 3]
+  let doubled be :List
+    [:select item from 1 to 3 => item * 2]
+  let bounded be clamp
+    7
+    between
+    1
+    and
+    5
+  emit Done(rolls: rolls[:sum], bytes: bytes[:count], last: doubled[3], bounded: bounded)
+}
+```
+
+### Steps
+
+| step | receive | pump | budget |
+| --- | --- | --- | --- |
+| step-0001 | Start | completion |  |
+
+### Expectation
+
+```yaml
+gesBlock: expect
+steps:
+  step-0001:
+    input:
+      args: []
+    local:
+      - name: "Done"
+        args:
+          - name: "rolls"
+            value: {type: ":Number.int64", value: "5"}
+          - name: "bytes"
+            value: {type: ":Number.int64", value: "3"}
+          - name: "last"
+            value: {type: ":Number.int64", value: "6"}
+          - name: "bounded"
+            value: {type: ":Number.int64", value: "5"}
+```

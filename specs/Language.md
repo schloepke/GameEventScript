@@ -625,7 +625,8 @@ expression may span lines anywhere between their tokens. Inside braces, which
 contain statements, line breaks separate statements again, also when the braces
 stand inside brackets. Word forms that read a word on the same line, such as
 `parse strict`, keep that rule inside brackets. Outside brackets the parenthesis of a call stands on the line of its name,
-so `twice` followed by `(x)` on the next line is two statements. Line comments
+so `twice` followed by `(x)` on the next line is two statements. The bracket of `:Dice[...]`, `:Bytes[...]` and
+`:List[...]` may stand on the line below. Line comments
 start with `//` and continue up to, but do not consume, the next logical newline.
 
 <a id="tests-at-the-end-of-a-line"></a>

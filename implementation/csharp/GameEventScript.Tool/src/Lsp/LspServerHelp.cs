@@ -20,6 +20,7 @@ internal sealed partial class LspServer
         var text = Member(capabilities, "textDocument");
         _hasSnippets = IsTrue(Member(Member(Member(text, "completion"), "completionItem"), "snippetSupport"));
         _hasMarkdown = Member(Member(text, "hover"), "contentFormat") is { ValueKind: JsonValueKind.Array } formats && formats.EnumerateArray().Any(format => format.ValueKind == JsonValueKind.String && format.ValueEquals("markdown"u8));
+        _hasActions = Member(Member(text, "codeAction"), "codeActionLiteralSupport") is not null;
         _opensSources = IsTrue(Member(Member(capabilities, "experimental"), "gesSource"));
     }
 

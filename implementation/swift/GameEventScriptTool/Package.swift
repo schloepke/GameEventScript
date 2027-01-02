@@ -11,6 +11,7 @@ let package = Package(
     products: [.executable(name: "ges", targets: ["GameEventScriptTool"])],
     dependencies: [
         .package(path: "../GameEventScriptRuntime"), .package(path: "../GameEventScriptCompiler"), .package(path: "../GameEventScriptSyntax"), .package(path: "../GameEventScriptGenerator"),
+        .package(path: "../GameEventScriptEditing"),
     ],
     targets: [
         .target(name: "TerminalSupport"),
@@ -19,7 +20,7 @@ let package = Package(
             dependencies: [
                 .product(name: "GameEventScriptSyntax", package: "GameEventScriptSyntax"), .product(name: "GameEventScriptRuntime", package: "GameEventScriptRuntime"),
                 .product(name: "GameEventScriptCompiler", package: "GameEventScriptCompiler"), .product(name: "GameEventScriptGenerator", package: "GameEventScriptGenerator"),
-                "TerminalSupport",
+                .product(name: "GameEventScriptEditing", package: "GameEventScriptEditing"), "TerminalSupport",
             ]
         ),
         .testTarget(

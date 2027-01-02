@@ -236,7 +236,7 @@ here.
 - `ges build` and `ges launch` (approved design, [Build](specs/Build.md)): the build file, its validation, the steps,
   launches, incremental builds and `--watch` with `restart` handling exist.
   Later: schema library modules (NuGet/SwiftPM/npm packages with `.gess` files and generated code, Runtime-only
-  dependencies, plugging into the CLI registry as one more provider), a comment-keeping formatter and a `format` step,
+  dependencies, plugging into the CLI registry as one more provider),
   named variants and `--jobs`.
 
 - `ges store export --computed`: write each Record's computed fields next to its stored ones, as decoding derives
@@ -273,7 +273,7 @@ here.
   (specs/Schemas.md#tools); measure on a device build before changing the hot path.
 - Extend the help of the language server (specs/LanguageServer.md#help-while-writing, C# module `GameEventScript.Editing`): names that
   are not imported with the edit that adds the import, quick fixes, paths and store references of documents, the names in `imports` and `open` of build files,
-  semantic tokens, formatting that keeps comments and the insertion of missing headers. Then bring the server and the module to the Swift CLI.
+  semantic tokens. Then bring the server and the module to the Swift CLI.
 - Build an IntelliJ and Rider plugin with native `.ges`/`.gess`/`.gesd`/`.gesa` support beyond portable TextMate highlighting and
   `.region` folding as soon as the VS Code extension is complete. Keep the portable dump and TextMate bundles free of IntelliJ-specific
   markers in the meantime.

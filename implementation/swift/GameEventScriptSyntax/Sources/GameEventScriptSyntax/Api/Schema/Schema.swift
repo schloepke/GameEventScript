@@ -387,7 +387,7 @@ public struct GesSchemaComputedFieldInfo: Sendable {
         GesComputedCanonical.write(field.expression, &text)
         expression = text
         tree = field.expression
-        spelling = GesSchemaFormatter.expression(field.syntax.computed!)
+        spelling = GesSchemaExpressionText.expression(field.syntax.computed!)
     }
 }
 

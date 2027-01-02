@@ -88,6 +88,7 @@ run_packages() {
     export GES_TIMING_GROUP=packages
     install_typescript_tools
     swift_test Syntax GameEventScriptSyntax "$ges_packages" debug
+    swift_test Editing GameEventScriptEditing "$ges_packages" debug
     swift_test SwiftBridge GameEventScriptSwiftBridge "$ges_packages" debug
     swift_test Generator GameEventScriptGenerator "$ges_packages" debug
     swift_test Network GameEventScriptNetwork "$ges_packages" debug
@@ -103,6 +104,7 @@ run_packages() {
     ges_step "python3 test-cli-bench.py (both CLIs)" python3 "$ges_root/scripts/test-cli-bench.py" --swift "$ges_cli" --csharp "$ges_csharp_cli"
     ges_step "python3 test-cli-build.py --self-test" python3 "$ges_root/scripts/test-cli-build.py" --self-test
     ges_step "python3 test-cli-build.py (both CLIs)" python3 "$ges_root/scripts/test-cli-build.py" --swift "$ges_cli" --csharp "$ges_csharp_cli"
+    ges_step "python3 test-cli-format.py (both CLIs)" python3 "$ges_root/scripts/test-cli-format.py" --self-test --swift "$ges_cli" --csharp "$ges_csharp_cli"
     ges_step "python3 test-compiler-output-controls.py" python3 "$ges_root/scripts/test-compiler-output-controls.py"
     ges_step "python3 compare-compiler-output.py --mutants 1500 --limits" python3 "$ges_root/scripts/compare-compiler-output.py" --mutants 1500 --limits
     ges_step "python3 compare-schema-generation.py --self-test" python3 "$ges_root/scripts/compare-schema-generation.py" --self-test
@@ -164,6 +166,9 @@ run_conformance() {
     ges_step "python3 test-hidden-findings.py --mutants 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --port csharp --port swift --mutants 10000
     ges_step "python3 test-hidden-findings.py --documents --breaks 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --documents --port csharp --port swift --breaks 10000
     ges_step "python3 test-hidden-findings.py --documents --mutants 10000" python3 "$ges_root/scripts/test-hidden-findings.py" --documents --port csharp --port swift --mutants 10000
+
+    ges_step "python3 test-format-roundtrip.py --self-test" python3 "$ges_root/scripts/test-format-roundtrip.py" --self-test
+    ges_step "python3 test-format-roundtrip.py --mutants 4000" python3 "$ges_root/scripts/test-format-roundtrip.py" --port csharp --port swift --mutants 4000
 
     ges_step "python3 test-binary-reader-fuzz-controls.py" python3 "$ges_root/scripts/test-binary-reader-fuzz-controls.py"
     ges_step "python3 test-binary-reader-fuzz.py --skip-build" python3 "$ges_root/scripts/test-binary-reader-fuzz.py" --skip-build

@@ -96,7 +96,7 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 prepare(self.case('module-every-kind', **changes))
         with self.assertRaises(InvalidDocument):
-            prepare(self.case('extension-format', modules=True))
+            prepare(self.case('extension-model', modules=True))
 
     def test_import_sets_are_compared(self):
         case = next(case for case in self.cases.values() if case.expected['schema'].get('importSets'))
@@ -125,19 +125,17 @@ class SchemaApiExternalInputTests(unittest.TestCase):
             with self.assertRaises(InvalidDocument):
                 prepare(case)
 
-    def test_extensions_and_formatted_texts_are_compared(self):
+    def test_extensions_are_compared(self):
         case = self.cases['extension-model']
         listed = case.expected['schema']['extensions']
         self.assertTrue(prepare(case)['extensions'])
         self.assertEqual('passed', compare(case, {'status': 'ok', 'schema': {'extensions': listed}})[0])
         for wrong in (None, listed[:-1], [*listed, listed[0]], [listed[1], listed[0], *listed[2:]], [{**listed[0], 'name': 'other'}, *listed[1:]]):
             self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'extensions': wrong}})[0])
-        case = self.cases['extension-format']
-        self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {'formatted': ['']}})[0])
         # A flag without its result, a result without its flag, and a flag other than true are no valid case.
-        for changes in ({'extensions': True}, {'format': 1}, {'format': False}):
+        for changes in ({'modules': True}, {'extensions': 1}, {'extensions': False}):
             with self.assertRaises(InvalidDocument):
-                prepare(self.case('extension-format', **changes))
+                prepare(self.case('extension-model', **changes))
 
     def test_external_types_are_compared_and_need_their_capability(self):
         case = self.cases['external-model']
@@ -147,7 +145,7 @@ class SchemaApiExternalInputTests(unittest.TestCase):
         for wrong in (None, listed[:-1], [*listed, listed[0]], [{**listed[0], 'name': 'Other'}, *listed[1:]]):
             self.assertEqual('failed', compare(case, {'status': 'ok', 'schema': {**case.expected['schema'], 'externals': wrong}})[0])
         # A flag without its result and a flag other than true are no valid case.
-        for name, changes in (('extension-format', {'externals': True}), ('external-model', {'externals': 1}), ('external-model', {'externals': False})):
+        for name, changes in (('extension-model', {'externals': True}), ('external-model', {'externals': 1}), ('external-model', {'externals': False})):
             with self.assertRaises(InvalidDocument):
                 prepare(self.case(name, **changes))
         self.assertEqual(['external-declarations'], requests([case])['cases'][0]['requires']['optional'])

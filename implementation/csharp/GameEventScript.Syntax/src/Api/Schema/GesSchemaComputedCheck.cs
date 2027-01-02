@@ -734,7 +734,7 @@ internal sealed partial class GesFileScope
                 if (left.Type == number && right.Type == number && a != b) throw Units(syntax, left, right);
                 if (left.Type == number && right.Type == percentage && !a.AcceptsPercentage()) throw Error(Code.UnitMismatch, syntax.Offset, "A percentage does not scale a decibel level.");
                 if (!(left.Type == number && right.Type is GesComputedType.Number or GesComputedType.Percentage || left.Type == percentage && right.Type == percentage))
-                    throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; a percentage stands right of a number or beside another percentage.");
+                    throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaExpressionText.Symbol(syntax.Operator)} {Describe(right)} has no value; a percentage stands right of a number or beside another percentage.");
                 return Flags(op, left.Type, a, left, right, a == b, a.AcceptsPercentage(), false);
             }
             case GesSchemaBinaryOperator.Multiply:
@@ -811,7 +811,7 @@ internal sealed partial class GesFileScope
     private Checked Identity(GesSchemaExpressionSyntax syntax, GesComputedNode left, GesComputedNode right, bool equality)
     {
         if (!equality)
-            throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; tags and handles take only = and <>.");
+            throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaExpressionText.Symbol(syntax.Operator)} {Describe(right)} has no value; tags and handles take only = and <>.");
         if (left.Type != right.Type || left.Type == GesComputedType.Handle && left.Handle!.Name != right.Handle!.Name) throw Different(syntax.Children[1], left, right);
         if (left.Type == GesComputedType.Tag)
         {
@@ -903,7 +903,7 @@ internal sealed partial class GesFileScope
                     (GesComputedType.Point, GesComputedType.Point) when subtract => vector,
                     _ => null
                 };
-                if (result is null) throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; "
+                if (result is null) throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaExpressionText.Symbol(syntax.Operator)} {Describe(right)} has no value; "
                     + "vectors add and subtract, a point moves by a vector and two points subtract to a vector.");
                 if (left.Unit != right.Unit) throw Units(syntax, left, right);
                 return Node(subtract ? GesComputedOp.Subtract : GesComputedOp.Add, result.Value, left.Unit, left, right);
@@ -914,7 +914,7 @@ internal sealed partial class GesFileScope
                 var scaled = left.Type == vector ? left : right;
                 var scalar = left.Type == vector ? right : left;
                 if (scaled.Type != vector || scalar.Type is not (GesComputedType.Number or GesComputedType.Percentage) || divide && left.Type != vector)
-                    throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; a vector scales by a number or percentage, and a point does not scale.");
+                    throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaExpressionText.Symbol(syntax.Operator)} {Describe(right)} has no value; a vector scales by a number or percentage, and a point does not scale.");
                 GesQuantityUnit unit;
                 if (scalar.Type == GesComputedType.Percentage)
                 {
@@ -930,7 +930,7 @@ internal sealed partial class GesFileScope
                 return Node(divide ? GesComputedOp.Divide : GesComputedOp.Multiply, vector, unit, left, right);
             }
             default:
-                throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no value; spatial values are not compared.");
+                throw Error(Code.InvalidExpression, syntax.Offset, $"{Describe(left)} {GesSchemaExpressionText.Symbol(syntax.Operator)} {Describe(right)} has no value; spatial values are not compared.");
         }
     }
 
@@ -1189,5 +1189,5 @@ internal sealed partial class GesFileScope
             : Error(Code.InvalidExpression, syntax.Offset, $"A {Describe(other)} meets a {Describe(first)}.");
 
     private GesSchemaException Units(GesSchemaExpressionSyntax syntax, GesComputedNode left, GesComputedNode right)
-        => Error(Code.UnitMismatch, syntax.Offset, $"{Describe(left)} {GesSchemaFormatter.Symbol(syntax.Operator)} {Describe(right)} has no unit of the closed unit set.");
+        => Error(Code.UnitMismatch, syntax.Offset, $"{Describe(left)} {GesSchemaExpressionText.Symbol(syntax.Operator)} {Describe(right)} has no unit of the closed unit set.");
 }

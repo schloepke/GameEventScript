@@ -305,35 +305,14 @@ schema: {"canonical": "gess1\nschema Outer\nfield parts List(Components) max 4\n
 ```yaml
 gesBlock: case
 id: added-names-elsewhere
-schemaApi: {"sources": ["open schema :Door as { open: :Boolean, extend: :Boolean, schema: :Boolean }\nmessage Open(open: :Boolean, extend: :Boolean)\nextend schema :Door with { with: :Boolean optional }\n"], "root": "Door", "describe": true, "format": true, "bind": false}
+schemaApi: {"sources": ["open schema :Door as { open: :Boolean, extend: :Boolean, schema: :Boolean }\nmessage Open(open: :Boolean, extend: :Boolean)\nextend schema :Door with { with: :Boolean optional }\n"], "root": "Door", "describe": true, "bind": false}
 ```
 
 ### Expectation
 
 ```yaml
 gesBlock: expect
-schema: {"formatted": ["open schema :Door as {\n  open: :Boolean\n  extend: :Boolean\n  schema: :Boolean\n}\n\nmessage Open(open: :Boolean, extend: :Boolean)\n\nextend schema :Door with {\n  with: :Boolean optional\n}\n"], "canonical": "gess1\nschema Door\nfield open Boolean\nfield extend Boolean\nfield schema Boolean\n", "hash": "c5f049b008049848", "description": {"name": "Door", "kind": "Schema", "open": true, "extensionHash": "71e711889f28af20", "fields": [{"name": "open", "alternatives": [{"kind": "Boolean"}]}, {"name": "extend", "alternatives": [{"kind": "Boolean"}]}, {"name": "schema", "alternatives": [{"kind": "Boolean"}]}, {"name": "with", "alternatives": [{"kind": "Boolean"}], "optional": true, "addedBy": {"source": "schema0.gess", "line": 3, "column": 1}}]}}
-```
-
----
-
-## Test: the recommended layout
-
-`open` stands after the roles and before `schema`.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: added-format
-schemaApi: {"sources": ["wire(sea)   model open schema :Boat as { id: :Text max 4 }\nextend   schema :Crew with {name: :Text max 8 optional,\n\n  rank: :Tag(#a, #b) optional}\nopen schema :Crew as { }\n"], "format": true}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-schema: {"formatted": ["wire(sea) model open schema :Boat as {\n  id: :Text max 4\n}\n\nextend schema :Crew with {\n  name: :Text max 8 optional\n  rank: :Tag(#a, #b) optional\n}\n\nopen schema :Crew as {\n}\n"]}
+schema: {"canonical": "gess1\nschema Door\nfield open Boolean\nfield extend Boolean\nfield schema Boolean\n", "hash": "c5f049b008049848", "description": {"name": "Door", "kind": "Schema", "open": true, "extensionHash": "71e711889f28af20", "fields": [{"name": "open", "alternatives": [{"kind": "Boolean"}]}, {"name": "extend", "alternatives": [{"kind": "Boolean"}]}, {"name": "schema", "alternatives": [{"kind": "Boolean"}]}, {"name": "with", "alternatives": [{"kind": "Boolean"}], "optional": true, "addedBy": {"source": "schema0.gess", "line": 3, "column": 1}}]}}
 ```
 
 ---

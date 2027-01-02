@@ -297,6 +297,8 @@ plan() {
     check fast csharp "C# tests that check in Debug" sh scripts/test-csharp-debug.sh
     script fast csharp "C# corpus and allocation gate" sh scripts/test-csharp-conformance.sh
     check fast csharp "C# help for editors (names and broken texts)" python3 scripts/test-editing.py
+    check fast csharp "C# formatter (texts and mangled texts)" python3 scripts/test-format-roundtrip.py --port csharp
+    check full csharp "C# formatter (self-test)" python3 scripts/test-format-roundtrip.py --self-test
     check full csharp "C# adapter tests" env GES_CSHARP_ADAPTER="$ges_csharp_adapter" \
         python3 -m unittest discover -s implementation/csharp/GameEventScript.Conformance/adapter/tests -p 'test_*.py'
     check full csharp "C# performance scenarios (correctness)" python3 scripts/test-performance-correctness.py \
@@ -305,6 +307,7 @@ plan() {
     check full csharp "C# CLI build (Release)" dotnet build implementation/csharp/GameEventScript.Tool/src/GameEventScript.Tool.csproj --configuration Release
     check full csharp "C# CLI delayed input" python3 scripts/test-cli-delayed.py dotnet "$ges_csharp_cli"
     check full csharp "C# CLI editor" python3 scripts/test-cli-editor.py dotnet "$ges_csharp_cli"
+    check full csharp "C# CLI format" python3 scripts/test-cli-format.py --self-test --csharp "$ges_csharp_cli"
     check full csharp "C# language server and VS Code client" python3 scripts/test-lsp.py dotnet "$ges_csharp_cli"
     check full csharp "C# guide examples" python3 scripts/test-guide-examples.py --language csharp
 
@@ -314,7 +317,7 @@ plan() {
     check full swift "Swift incremental source discovery" python3 scripts/test-swift-incremental.py
     # One check per Swift Debug package, so the selection by changed files can pick them.
     local package
-    for package in Syntax SwiftBridge Generator Network NetworkSockets Tool; do
+    for package in Syntax Editing SwiftBridge Generator Network NetworkSockets Tool; do
         fast_script "Swift (test-swift.sh)" swift "Swift Debug $package" swift_debug_package "$package"
     done
     fast_script "Swift (test-swift.sh)" swift "Swift corpus (Debug adapter)" swift_debug_corpus

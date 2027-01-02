@@ -5,12 +5,12 @@
 
 // The recommended document layout of specs/Documents.md. Only its round trip through GesLiteralParser is normative.
 enum GesDocumentFormatter {
-    // Prints a document; with the syntax root of the text it was read from, every Map keeps the entry order of that text.
-    static func print(_ document: GesDocument, _ format: GesDocumentFormat, root: GesDocumentNode? = nil) -> String {
+    // Prints a document, its entries in Map order.
+    static func print(_ document: GesDocument, _ format: GesDocumentFormat) -> String {
         var output = Output()
         if let schema = document.schema { header(&output, schema.kind == .type, schema.name) }
         let entries = document.entries
-        for (index, node) in order(entries, root) {
+        for (index, node) in order(entries, nil) {
             let start = output.count
             writeKey(&output, entries, index)
             write(&output, entries.value(at: index), level: 0, column: output.scalars(from: start), format, commas: false, nil, nil, node, .none)

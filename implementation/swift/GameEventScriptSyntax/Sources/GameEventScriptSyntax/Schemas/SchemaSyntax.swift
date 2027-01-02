@@ -745,7 +745,7 @@ public enum GesHandleVersionKind: UInt8, Sendable, Equatable {
 @_spi(Syntax) public struct GesSchemaImportEntrySyntax: Sendable {
     @_spi(Syntax) public let syntax: GesImportSyntax
     @_spi(Syntax) public let isOpen: Bool
-    let offset: Int
+    @_spi(Syntax) public let offset: Int
 }
 
 @_spi(Syntax) public struct GesSchemaDeclarationSyntax: Sendable {

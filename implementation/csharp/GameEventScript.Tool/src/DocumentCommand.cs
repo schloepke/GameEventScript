@@ -3,6 +3,7 @@
 
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Editing;
 using GameEventScript.Syntax;
 
 namespace GameEventScript.Tool;
@@ -19,15 +20,15 @@ Usage:
 
 Commands:
   check   Read GES documents and report every error with its line and column.
-  format  Print a GES document in the recommended layout.
+  format  Print a GES document as 'dotnet ges format' lays it out.
 
 Options:
-  --schema <file.gess> Check each document against the schema its header names, or
-                       format it as that check reads it; repeatable.
+  --schema <file.gess> Check each document against the schema its header names, in
+                       format before it is laid out; repeatable.
   --param <n>=<v>      Check against the schemas of --schema with the parameter n bound to
                        the literal v, such as worldWidth=2000m; repeatable.
-  --blocks             With a schema, format records of schemas with a block form
-                       as blocks where they read back as the same records.
+  --blocks             With a schema, print the document anew with records of schemas
+                       with a block form as blocks where they read back as the same.
   --program <file>     Read the internal stores of this Program: sources are compiled
                        together, .gesb files are read; repeatable.
   --store @<Type>      Read only this handle type from the store files; repeatable.
@@ -38,13 +39,13 @@ Options:
   --                   Treat remaining arguments as file names.
 
 Reading follows the strict document rules: unquoted Text, duplicate keys and
-invalid literals are errors. Formatting drops comments and layout but keeps the
-entry order of every Map; the output reads back to an equal document. An existing
-output file is replaced only after successful reading. The schema reference is
-kept; without --schema, schema files are not read and bare names are errors. With --schema, format checks a document
-with a header against its schema first and writes the values its fields read by
-name bare and nested records as Maps; with --blocks, records of schemas with a
-block form as blocks wherever reading the block back gives the same record.
+invalid literals are errors. Formatting changes only white space and line breaks, by
+the '.editorconfig' files above the document; comments stay. An existing output file is
+replaced only after successful reading. With --blocks the document is printed anew in
+the recommended layout: entries keep their order, values its fields read by name are
+written bare, and records of schemas with a block form as blocks wherever reading the
+block back gives the same record. A document with comments, which would be lost, is
+refused (format.comment).
 
 With --schema, check reads the given files as one schema set and checks every
 document with a header against its schema: :Schema(:Name) names a schema of the
@@ -176,22 +177,32 @@ types come from the schemas of --schema.
             }
             var input = StrictUtf8.GetString(File.ReadAllBytes(paths[0]));
             string text;
-            // With --schema or a built-in schema, a document with a schema header is formatted as its check reads it, bare
-            // names included.
+            // With --schema or a built-in schema, a document with a schema header is checked first.
             var formatSchemas = ToolDocumentSchemas.Load(schemaArguments, ref activePath) ?? ToolDocumentSchemas.Builtin;
             var formatHeader = ToolDocumentSchemas.Header(input);
-            if (formatSchemas.Checks(formatHeader))
+            var checks = formatSchemas.Checks(formatHeader);
+            if (blocks && !checks && schemaArguments.Count == 0) return UsageError("--blocks needs --schema or a document whose header names a built-in schema.");
+            activePath = paths[0];
+            if (blocks && checks)
             {
-                activePath = paths[0];
-                if (formatSchemas.Format(paths[0], input, formatHeader, new GesDocumentFormat { Blocks = blocks }) is not { } formatted) return 1;
-                text = formatted;
+                // Blocks are another spelling, so the document is printed anew, without its comments.
+                if (formatSchemas.Format(paths[0], input, formatHeader, new GesDocumentFormat { Blocks = true }) is not { } printed) return 1;
+                if (GesSourceFormatter.FirstComment(input, GesSourceKind.Document) is { } comment)
+                {
+                    var (line, column) = new GesTextLines(input).PlaceOf(comment);
+                    ToolFinding.Print([new ToolFinding(paths[0], "format.comment", "--blocks prints the document anew and would lose this comment.", line, column)]);
+                    return 1;
+                }
+                text = printed;
             }
-            else if (blocks && schemaArguments.Count == 0) return UsageError("--blocks needs --schema or a document whose header names a built-in schema.");
-            else if (ToolDocuments.FormatText(input, out var error) is { } formatted) text = formatted;
             else
             {
-                Console.Error.WriteLine(ToolDocuments.Format(paths[0], error!.Value));
-                return 1;
+                string? formatted = null;
+                var findings = checks ? formatSchemas.Check(paths[0], input, formatHeader, GesDocumentLimits.Stores) : [];
+                if (findings.Count == 0) (formatted, findings) = FormatCommand.Format(paths[0], input, GesSourceKind.Document, EditorConfig.Of(Path.GetFullPath(paths[0]), GesSourceKind.Document));
+                ToolFinding.Print(findings);
+                if (formatted is null) return 1;
+                text = formatted;
             }
             if (outputPath is not null)
             {

@@ -103,7 +103,7 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(result.output, "Checked store @Tide: 1 entry.\nChecked \(state).\n")
     }
 
-    // Format and :show take every document up to the limits of a host's stores; a store file shows no false error.
+    // Format and :show take long documents, up to the limits of a host's stores where a schema checks them; a store file shows no false error.
     func testFormatAndShowTakeLongDocuments() throws {
         let filler = String(repeating: " ", count: 1_048_576)
         let schema = try tool.file("items.gess", "schema :Note as { n: :Number }\n")
@@ -122,11 +122,9 @@ final class DocumentTests: XCTestCase {
         XCTAssertFalse(shown.error.contains(": error "))
 
         _ = try tool.file("note.gesd", ":Schema(:Note)\nn: 1" + String(repeating: " ", count: 16_777_216))
-        for arguments in [["document", "format", note], ["document", "format", note, "--schema", schema]] {
-            let refused = tool.run(arguments)
-            XCTAssertEqual(refused.code, 1)
-            XCTAssertEqual(refused.error, note + "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (16777216).\n")
-        }
+        let refused = tool.run(["document", "format", note, "--schema", schema])
+        XCTAssertEqual(refused.code, 1)
+        XCTAssertEqual(refused.error, note + "(1,1): error document.limitExceeded: The document exceeds MaxLiteralInputScalars (16777216).\n")
     }
 
     // Each state keeps the limits of value JSON; the first entry over them is named.
@@ -146,9 +144,10 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(refused.error, "error message.resourceLimit: The entry @Unit:b cannot be written as value JSON V1.\n")
     }
 
-    func testFormatPrintsAndWritesTheRecommendedLayout() throws {
-        let path = try tool.file("valid.gesd", valid)
-        let expected = ":Schema(:DriveUnit)\nid: \"drive\"\nmass: 550kg\nready: true\nmount: :Vector(x: 0m, y: -0.8m, z: 0m)\n"
+    // Format prints the document in its layout with its comments.
+    func testFormatPrintsAndWritesTheLayout() throws {
+        let path = try tool.file("valid.gesd", valid.replacingOccurrences(of: ": ", with: ":  ") + "\n\n")
+        let expected = valid
         let printed = tool.run(["document", "format", path])
         XCTAssertEqual(printed.code, 0, printed.error)
         XCTAssertEqual(printed.output, expected)
@@ -256,8 +255,8 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(lines[2].hasPrefix("\(plain)(1,7): error document.unquotedText: "), lines[2])
     }
 
-    // Format with --schema formats a document with a schema header as its check reads it, writing bare names bare again, and
-    // reports the check's first error; without --schema a bare name stays a reading error.
+    // Format with --schema checks a document with a schema header first and reports the errors of this check; its bare names stay bare.
+    // Without --schema only its syntax is checked.
     func testFormatWithSchemasWritesBareNames() throws {
         let schema = try tool.file(
             "view.gess",
@@ -270,7 +269,7 @@ final class DocumentTests: XCTestCase {
         let unknown = try tool.file("unknown.gesd", ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: mode]\n")
         let formatted = tool.run(["document", "format", view, "--schema", schema])
         XCTAssertEqual(formatted.code, 0, formatted.error)
-        XCTAssertEqual(formatted.output, ":Schema(:View)\nsource: @Generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n")
+        XCTAssertEqual(formatted.output, ":Schema(:View)\nsource: @Generator // the generator\nactions: Actions\nbody: [path: level, send: SetLevel(level)]\n")
 
         let out = try tool.file("out.gesd", "")
         let written = tool.run(["document", "format", view, "--schema", schema, "-o", out])
@@ -283,12 +282,12 @@ final class DocumentTests: XCTestCase {
         XCTAssertTrue(failed.error.hasPrefix("\(unknown)(4,14): error document.unknownName: "), failed.error)
 
         let plain = tool.run(["document", "format", view])
-        XCTAssertEqual(plain.code, 1)
-        XCTAssertTrue(plain.error.hasPrefix("\(view)(2,9): error document."), plain.error)
+        XCTAssertEqual(plain.code, 0, plain.error)
+        XCTAssertEqual(plain.output, formatted.output)
     }
 
-    // Format with --schema and --blocks writes the records of a schema with a block form as blocks, which format without --blocks
-    // writes back as the records the document wrote as Maps.
+    // Format with --schema and --blocks writes the records of a schema with a block form as blocks. Without it the
+    // blocks and comments of a document stay.
     func testFormatWithBlocksWritesBlocks() throws {
         let schema = try tool.file(
             "view.gess",
@@ -305,13 +304,13 @@ final class DocumentTests: XCTestCase {
         XCTAssertEqual(formatted.code, 0, formatted.error)
         XCTAssertEqual(formatted.output, blocks)
 
-        let written = try tool.file("blocks.gesd", blocks)
-        let back = tool.run(["document", "format", written, "--schema", schema])
-        XCTAssertEqual(back.code, 0, back.error)
-        XCTAssertEqual(
-            back.output,
-            ":Schema(:View)\nbody: [\n  kind: #column\n  gap: 2\n  children: [\n    [kind: #row, path: \"rows\", children: [[kind: #text, path: \"label\"], [kind: #spacer]]]\n    [kind: #row, children: []]\n  ]\n]\n"
-        )
+        // --blocks would lose the comment.
+        let commented = blocks + "// The end.\n"
+        let written = try tool.file("blocks.gesd", commented)
+        XCTAssertEqual(tool.run(["document", "format", written, "--schema", schema]).output, commented)
+        let refused = tool.run(["document", "format", written, "--schema", schema, "--blocks"])
+        XCTAssertEqual(refused.code, 1)
+        XCTAssertEqual(refused.error, "\(written)(9,1): error format.comment: --blocks prints the document anew and would lose this comment.\n")
     }
 
     // Each store is read after the ones before it, every error is reported with its file and position, and a valid

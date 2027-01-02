@@ -85,27 +85,6 @@ schema: {"error": {"code": "schema.notEncodable", "line": 1, "column": 53, "sour
 
 ---
 
-## Test: the recommended layout
-
-A formatted source keeps the tags and the details.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: format
-schemaApi: {"sources": ["schema :Why as {cell::Number}\nschema :S as { a: :Number|:Failure( #x,#y )with :Why , b: :Failure  |  :Boolean, c: :List(:Boolean | :Failure(#x)) max 2 }\n"], "format": true}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-schema: {"formatted": ["schema :Why as {\n  cell: :Number\n}\n\nschema :S as {\n  a: :Number | :Failure(#x, #y) with :Why\n  b: :Failure | :Boolean\n  c: :List(:Boolean | :Failure(#x)) max 2\n}\n"]}
-```
-
----
-
 ## Test: a failure alone
 
 A failure is an alternative of a union only.

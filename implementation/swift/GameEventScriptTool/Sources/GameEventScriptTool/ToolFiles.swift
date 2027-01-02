@@ -48,6 +48,14 @@ enum ToolFiles {
         return text
     }
 
+    // The text of a file with its byte order mark, which Foundation drops.
+    static func exactSource(_ path: String) throws -> String {
+        let data = try Data(contentsOf: URL(fileURLWithPath: path))
+        let text = String(decoding: data, as: UTF8.self)
+        guard text.utf8.elementsEqual(data) else { throw ToolError.encoding(path) }
+        return text
+    }
+
     // The UTF-8 sources of `--schema`, each named by its path as given or expanded; nil without the option.
     static func schemaSources(_ arguments: [String], activePath: inout String) throws -> [GesSchemaSource]? {
         if arguments.isEmpty { return nil }
@@ -149,5 +157,15 @@ enum ToolFiles {
         let destination = URL(fileURLWithPath: try fullPath(path))
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try data.write(to: destination, options: .atomic)
+    }
+
+    // Replaces a file as a whole or not at all and keeps its permissions; of a symbolic link it replaces the file it points to.
+    static func replace(_ data: Data, at path: String) throws {
+        let target = URL(fileURLWithPath: path).resolvingSymlinksInPath()
+        let temporary = target.deletingLastPathComponent().appendingPathComponent(".ges-\(UUID().uuidString).tmp")
+        defer { try? FileManager.default.removeItem(at: temporary) }
+        try data.write(to: temporary, options: .withoutOverwriting)
+        if let mode = try FileManager.default.attributesOfItem(atPath: target.path)[.posixPermissions] { try FileManager.default.setAttributes([.posixPermissions: mode], ofItemAtPath: temporary.path) }
+        if rename(temporary.path, target.path) != 0 { throw ToolError.io(String(cString: strerror(errno))) }
     }
 }

@@ -48,11 +48,11 @@ CSHARP = ("C# build (Release)", "C# tests (Release, non-performance and allocati
 # Debug assertions of the Runtime, which tests of the Compiler project drive.
 CSHARP_DEBUG = ("C# tests that check in Debug",)
 LANGUAGE_SERVER = ("C# language server (quick)",)
-EDITING = ("C# help for editors (names and broken texts)",)
+EDITING = ("C# help for editors (names and broken texts)", "C# formatter (texts and mangled texts)")
 CSHARP_CORPUS = ("C# corpus and allocation gate",)
 SWIFT_CORPUS = ("Swift corpus (Debug adapter)",)
 TYPESCRIPT = ("TypeScript (test-typescript.sh)",)
-SWIFT_DEBUG_PACKAGES = ("Syntax", "SwiftBridge", "Generator", "Network", "NetworkSockets", "Tool")
+SWIFT_DEBUG_PACKAGES = ("Syntax", "Editing", "SwiftBridge", "Generator", "Network", "NetworkSockets", "Tool")
 
 
 def swift_debug(package):
@@ -102,14 +102,15 @@ MODULES = (
             ("Compiler", "Network", "Generator", "Conformance"), TYPESCRIPT),
     _csharp("Conformance", "GameEventScript.Conformance", ()),
     _swift("Syntax", (), swift_debug("Syntax") + PARSER_TOKENS + PORTABLE_IMPORTS),
+    _swift("Editing", ("Syntax",), swift_debug("Editing") + PORTABLE_IMPORTS),
     _swift("Runtime", ("Syntax",), RUNTIME_CODES + SWIFT_BYTECODE + PORTABLE_IMPORTS),
     _swift("Compiler", ("Runtime", "Syntax"), PORTABLE_IMPORTS),
     _swift("SwiftBridge", ("Runtime", "Syntax"), swift_debug("SwiftBridge")),
     _swift("Generator", ("Runtime", "Syntax"), swift_debug("Generator") + PORTABLE_IMPORTS),
     _swift("Network", ("Runtime", "Syntax"), swift_debug("Network")),
     _swift("NetworkSockets", ("Runtime", "Network"), swift_debug("NetworkSockets")),
-    _swift("Tool", ("Runtime", "Compiler", "Syntax", "Generator"), swift_debug("Tool") + TERMINAL_WIDTHS),
-    _swift("Conformance", ("Runtime", "Compiler", "SwiftBridge", "Syntax", "Network"), SWIFT_CORPUS),
+    _swift("Tool", ("Runtime", "Compiler", "Syntax", "Generator", "Editing"), swift_debug("Tool") + TERMINAL_WIDTHS),
+    _swift("Conformance", ("Runtime", "Compiler", "SwiftBridge", "Syntax", "Network", "Editing"), SWIFT_CORPUS),
     Module("typescript", "TypeScript", "implementation/typescript/", (), TYPESCRIPT + PORT_NAMES),
 )
 

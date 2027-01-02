@@ -97,15 +97,6 @@ public sealed class GesDocument : IEquatable<GesDocument>
         return new GesDocument(root, schema, false);
     }
 
-    // Reads a document and prints it in the recommended layout, keeping the entry order of the text in every Map.
-    internal static string Format(string text, GesDocumentFormat format, GesDocumentLimits limits)
-    {
-        GesText.RequireValidUnicode(text, nameof(text));
-        var syntax = GesDocumentReader.Read(text, maximumInputScalars: limits.Scalars, maximumItems: limits.Items);
-        var root = GesDocumentReading.Read(syntax, out var schema);
-        return GesDocumentFormatter.Print(new GesDocument(root, schema, false), format, syntax.Root);
-    }
-
     /// <summary>Prints the document as text that <see cref="Parse(string)"/> reads back to an equal document.</summary>
     /// <param name="format">Layout options, or <see langword="null"/> for the defaults.</param>
     /// <returns>LF-terminated document text with the schema header first, or empty text for an empty document

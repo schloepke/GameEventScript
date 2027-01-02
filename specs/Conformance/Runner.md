@@ -126,9 +126,10 @@ V1 defines these optional IDs:
   `checkMessages`, *Since: Unreleased*)
 - `editing`: [help while writing](../LanguageServer.md#help-while-writing) (the kind `editing`, *Since: Unreleased*). Only an
   environment with a language server has it, so the Swift and TypeScript ports omit it
+- `formatting`: the [layout](../Layout.md) of sources (the kind `formatting`, *Since: Unreleased*)
 
 A client runtime without a compiler or host, such as the TypeScript port, omits `literal-parsing`,
-`external-values`, `lazy-records`, `message-derivation`, `commit-writer`, `extension-check`, `external-declarations`, `function-calls` and `message-check`; its network client without datagrams, GES encryption and stores of its own omits
+`external-values`, `lazy-records`, `message-derivation`, `commit-writer`, `extension-check`, `external-declarations`, `function-calls`, `message-check` and `formatting`; its network client without datagrams, GES encryption and stores of its own omits
 `network-datagram`, `network-encryption` and `network-client-stores`. It runs `network-server-end` and `network-resume`
 cases against a server end recorded from the C# adapter, which stands in for the server it lacks.
 

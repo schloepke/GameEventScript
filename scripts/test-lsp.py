@@ -330,6 +330,7 @@ def mutant_checks(command, workspace, number):
                 text = client.texts.get(uri)
                 check_ranges(text if text is not None else Path(path_of(uri)).read_text(encoding="utf-8", newline=""), findings)
             check_help(client, uris[path], chance)
+            check_format(client, uris[path], chance)
             if client.errors:
                 break
         fail_on_errors(client)
@@ -349,6 +350,49 @@ def check_help(client, uri, chance):
     for place in client.request("textDocument/definition", where) + client.request("textDocument/references", {**where, "context": {"includeDeclaration": True}}):
         target = client.texts.get(place["uri"])
         check_ranges(target if target is not None else Path(path_of(place["uri"])).read_text(encoding="utf-8", newline=""), [place])
+
+
+def apply(text, edits):
+    """The text with the edits of an answer, which stand in order and apart."""
+    check_ranges(text, edits)
+    starts = [0] + [match.end() for match in re.finditer(r"\r\n|\r|\n", text)]
+
+    def offset(position):
+        line = text[starts[position["line"]]:]
+        return starts[position["line"]] + len(line.encode("utf-16-le", "surrogatepass")[:position["character"] * 2].decode("utf-16-le", "surrogatepass"))
+
+    result, last = "", 0
+    for edit in edits:
+        start, end = offset(edit["range"]["start"]), offset(edit["range"]["end"])
+        if start < last:
+            raise Failure(f"The edits overlap or have no order: {edits}")
+        result += text[last:start] + edit["newText"]
+        last = end
+    return result + text[last:]
+
+
+def words(text):
+    return "".join(text.split())
+
+
+def check_format(client, uri, chance):
+    """Formats a text, which may be broken, and some of its lines: only white space changes, and a second time nothing."""
+    text = client.texts[uri]
+    document = {"textDocument": {"uri": uri}, "options": {"tabSize": 3, "insertSpaces": False}}
+    edits = client.request("textDocument/formatting", document)
+    if edits is None:
+        return
+    formatted = apply(text, edits)
+    expect(words(formatted), words(text), "the words of a formatted text")
+    lines = re.split(r"\r\n|\r|\n", text)
+    start = chance.randrange(len(lines))
+    end = chance.randrange(start, len(lines))
+    chosen = client.request("textDocument/rangeFormatting", {**document, "range": {"start": {"line": start, "character": 0}, "end": {"line": end, "character": units(lines[end])}}})
+    expect([edit for edit in chosen if edit not in edits], [], "the edits of a range")
+    expect(words(apply(text, chosen)), words(text), "the words of a text with formatted lines")
+    client.change(uri, formatted)
+    expect(client.request("textDocument/formatting", document), [], "the edits of a formatted text")
+    client.change(uri, text)
 
 
 # --- the client of VS Code
@@ -410,7 +454,7 @@ class Protocol:
         client = self.client(folder)
         capabilities = client.initialized["capabilities"]
         expect(capabilities["positionEncoding"], "utf-16", "the position encoding")
-        for name in ("completionProvider", "hoverProvider", "definitionProvider", "referencesProvider"):
+        for name in ("completionProvider", "hoverProvider", "definitionProvider", "referencesProvider", "documentFormattingProvider", "documentRangeFormattingProvider", "codeActionProvider"):
             expect(bool(capabilities.get(name)), True, f"{name} is offered")
         expect("renameProvider" in capabilities, False, "renaming is offered")
         expect(bool(client.initialized["serverInfo"]["version"]), True, "a version")
@@ -664,6 +708,73 @@ class Protocol:
             client.settle()
             expect(codes(client, script), [(1, "build.missingHeader")], "a script without the header")
             expect([code for _, code in codes(client, other)], [None], "a script with it that no other step names")
+
+    def check_header_edit(self):
+        """A new empty file and a file without it get the header of every step that names it."""
+        steps = ("headers #license, files: ['**/*.ges*'], lines: ['Copyright 2026 Ada', 'SPDX-License-Identifier: MIT'], exclude: ['free/**']",
+                 "headers #owner, files: ['drones/*.ges'], lines: ['// Owner: Ada'], tracked: true")
+        broken = "module c\r\n// The start.\r\non Go { emit Went( }\r\n"
+        texts = {"build.gesd": BUILD.replace("steps: [", "steps: [\n  " + "\n  ".join(steps)), "schemas/World.gess": SCHEMA, "drones/new.ges": "", "free/new.ges": "", "drones/c.ges": broken, "new.gesd": "",
+                 "drones/half.ges": "// SPDX-License-Identifier: MIT\nmodule half\n", "drones/full.ges": "module full\n", "other.txt": ""}
+        header = "// Copyright 2026 Ada\n// SPDX-License-Identifier: MIT\n"
+        folder = self.project("header-edit", texts)
+        with self.client(folder, capabilities={"textDocument": {"codeAction": {"codeActionLiteralSupport": {"codeActionKind": {"valueSet": ["quickfix"]}}}}}) as client:
+            for path, wanted in (("drones/new.ges", header + "// Owner: Ada\n"), ("new.gesd", header), ("free/new.ges", ""), ("drones/full.ges", ""), ("other.txt", ""), ("drones/gone.ges", header + "// Owner: Ada\n")):
+                expect(client.request("ges/header", {"uri": uri_of(folder / path)}), {"text": wanted}, f"the header of {path}")
+            for path, wanted in (("drones/c.ges", header.replace("\n", "\r\n") + "\r\n" + broken), ("drones/half.ges", None)):
+                uri = client.open(folder / path)
+                client.settle()
+                findings = [finding for finding in client.findings[uri] if finding["code"] == "build.missingHeader"]
+                expect(len(findings), 1, f"the findings of {path}")
+                request = {"textDocument": {"uri": uri}, "range": findings[0]["range"], "context": {"diagnostics": client.findings[uri]}}
+                actions = client.request("textDocument/codeAction", request)
+                expect(len(actions), 0 if wanted is None else 1, f"the actions of {path}")
+                if wanted is None:
+                    continue
+                expect((actions[0]["title"], actions[0]["kind"], actions[0]["diagnostics"]), ("Insert header", "quickfix", findings), "the action")
+                expect(apply(texts[path], actions[0]["edit"]["changes"][uri]), wanted, "the text with the header")
+                expect(client.request("textDocument/codeAction", {**request, "context": {"diagnostics": []}}), [], "an action without a finding")
+                expect(client.request("textDocument/codeAction", {**request, "context": {**request["context"], "only": ["refactor"]}}), [], "an action of another kind")
+                client.change(uri, wanted)
+                client.settle()
+                expect("build.missingHeader" in [code for _, code in codes(client, uri)], False, "a finding with the header")
+                expect(client.request("ges/header", {"uri": uri}), {"text": ""}, "the header of an open text")
+        expect((folder / "drones/new.ges").read_text(), "", "a file that only the editor changes")
+        with self.client(folder) as client:
+            uri = client.open(folder / "drones/c.ges")
+            client.settle()
+            expect(client.request("textDocument/codeAction", {"textDocument": {"uri": uri}, "range": client.findings[uri][0]["range"], "context": {"diagnostics": client.findings[uri]}}), [], "an action for a client that knows none")
+
+    def check_formatting(self):
+        folder = self.project("formatting", {**STORY, ".editorconfig": "root = true\n[*.ges]\nindent_size = 2\nend_of_line = crlf\n[wide/*]\nindent_size = 8\n", "wide/w.ges": "on A {\nemit B()\n}", "x.gesd": "a:1,b:  [1,2]\n"})
+        source = "\ufeff on Main( args ) {\n\temit  A(\"😀  x\",1) // one\n\n\n\n  emit B( )}"
+        with self.client(folder) as client:
+            def edits(uri, chosen=None):
+                return client.request("textDocument/rangeFormatting" if chosen else "textDocument/formatting", {"textDocument": {"uri": uri}, "options": {"tabSize": 7, "insertSpaces": False}, **({"range": chosen} if chosen else {})})
+
+            def lines(first, last, character=0):
+                return {"start": {"line": first, "character": 1}, "end": {"line": last, "character": character}}
+
+            uri = client.open(folder / "new.ges", source)
+            wanted = "\ufeffon Main(args) {\n  emit A(\"😀  x\", 1) // one\n\n  emit B() }\n"
+            result = apply(source, edits(uri))
+            expect(words(result), words(source), "the words")
+            expect(result.split("\n")[:3], wanted.split("\n")[:3], "a formatted script")
+            expect(apply(source, edits(uri, lines(1, 2))), source.replace("\temit  A(\"😀  x\",1)", "  emit A(\"😀  x\", 1)"), "one formatted line")
+            client.change(uri, source.replace("\n", "\r\n"))
+            expect(apply(client.texts[uri], edits(uri)), result.replace("\n", "\r\n"), "the line ends of the text")
+            client.change(uri, result)
+            expect(edits(uri), [], "the edits of a formatted script")
+            client.change(uri, source + "}")
+            expect(edits(uri), None, "a script with errors")
+            wide = client.open(folder / "wide/w.ges")
+            expect(apply(client.texts[wide], edits(wide)), "on A {\n        emit B()\n}\n", "a script with a section of its own")
+            document = client.open(folder / "x.gesd")
+            expect(apply(client.texts[document], edits(document)), "a: 1, b: [1, 2]\n", "a formatted document")
+            untitled = client.open("Untitled-1", "on A {\nemit B()\n}\n", uri="untitled:Untitled-1", language="ges")
+            expect(apply(client.texts[untitled], edits(untitled)), "on A {\n    emit B()\n}\n", "a text without a file")
+            expect(client.request("textDocument/formatting", {"textDocument": {"uri": uri_of(folder / "closed.ges")}, "options": {}}), None, "a file that is not open")
+            expect(client.request("textDocument/codeAction", {"textDocument": {"uri": uri}, "range": lines(0, 0), "context": {"diagnostics": []}}), [], "no action")
 
     def check_positions(self):
         folder = self.project("positions", STORY)

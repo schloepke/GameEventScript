@@ -101,7 +101,7 @@ extension GesSyntaxParser {
                     repeat {
                         if Self.assemblyMessageOperand(name, operands), currentKind == .message {
                             try messageLiteral()
-                        } else if currentKind == .operatorMinus, peek().text == "9223372036854775808" {
+                        } else if currentKind == .operatorMinus, tokens[index + 1].text == "9223372036854775808" {
                             advance()
                             advance()
                         } else if currentKind == .typeName && tokens[min(index + 1, tokens.count - 1)].kind != .leftParen {
@@ -554,11 +554,15 @@ extension GesSyntaxParser {
         startNode(.clampExpression)
         let start = index
         advance()
+        newlines()
         _ = try expression(15)
         newlines()
         try expectWord("between")
+        newlines()
         _ = try expression(9)
+        newlines()
         try expect(.operatorAnd)
+        newlines()
         _ = try expression(9)
         return finishNode(try node(start))
     }

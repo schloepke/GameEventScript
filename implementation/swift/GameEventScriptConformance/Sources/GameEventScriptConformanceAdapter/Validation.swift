@@ -53,7 +53,7 @@ enum Validation {
                 _ = try strings(test.required("imports"))
                 fields += ["schemas", "imports", "open"]
             }
-            if ["loadError", "messageApi", "valueApi", "documentApi", "schemaApi", "networkApi", "functionApi", "editing"].contains(kind) { fields.append("api") }
+            if ["loadError", "messageApi", "valueApi", "documentApi", "schemaApi", "networkApi", "functionApi", "editing", "formatting"].contains(kind) { fields.append("api") }
             if kind == "scriptApi" { fields.append("runtime") }
             if kind == "programBinary" { fields.append("binary") }
             if measuring { fields.append("measurement") }
@@ -96,7 +96,7 @@ enum Validation {
                             "complete",
                             "dump", "dumpBaseline",
                             "deltaEncode",
-                            "deltaDecode", "describe", "extensions", "importSets", "modules", "checkExtensions", "externals", "checkExternalTypes", "checkImportSets", "checkMessages", "format", "document", "readDocument", "network", "handle",
+                            "deltaDecode", "describe", "extensions", "importSets", "modules", "checkExtensions", "externals", "checkExternalTypes", "checkImportSets", "checkMessages", "document", "readDocument", "network", "handle",
                             "contentHash",
                             "changeBase",
                             "store", "visible", "leases", "ids",
@@ -139,10 +139,12 @@ enum Validation {
                     try require(try array(test.required("sources")).isEmpty)
                     try NetworkApiObservations.validate(api)
                 case "functionApi": try FunctionApiObservations.validate(api)
+                case "formatting": try FormattingObservations.validate(api)
                 case "editing": try self.fields(api, ["documents", "questions"])
                 case "documentApi":
                     if api["text"] != nil {
-                        try self.fields(api, ["text", "print"])
+                        try self.fields(api, ["text", "print"], optional: ["onlyPrinted"])
+                        try require(api["onlyPrinted"] == nil || api["onlyPrinted"]?.boolValue == true && api["print"] != .null)
                         _ = try api.text("text")
                     } else {
                         try self.fields(api, ["value", "schema", "print"])

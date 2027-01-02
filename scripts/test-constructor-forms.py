@@ -5,9 +5,8 @@
 """Run a matrix of type-constructor forms through both CLIs and require equal results.
 
 Each form runs as source, `parse`, `parse strict` and a `.gesd` value, single-line and across lines. A port difference
-in the value, the diagnostic codes or the first diagnostic position fails; a document's value is its formatted text,
-whose layout both ports share for these one-line documents. The corpus owns the expected results; this
-matrix finds forms the corpus does not reach. `--self-test` qualifies the comparison.
+in the value, the diagnostic codes or the first diagnostic position fails. A document's
+value is its text as the Conformance adapters print it. The corpus owns the expected results; this matrix finds forms the corpus does not reach. `--self-test` qualifies the comparison.
 """
 
 import argparse
@@ -24,6 +23,9 @@ ROOT = Path(__file__).resolve().parents[1]
 REPORT = ROOT / "artifacts/swift/constructor-forms/report.json"
 SWIFT = [str(ROOT / "artifacts/swift/packages/debug/ges")]
 CSHARP = ["dotnet", str(ROOT / "artifacts/csharp/tool/bin/Release/net8.0/GameEventScript.Tool.dll")]
+# The Release Conformance adapters, which print a document in the layout that both ports share.
+SWIFT_ADAPTER = [str(ROOT / "artifacts/swift/conformance/release/ges-conformance-adapter")]
+CSHARP_ADAPTER = ["dotnet", str(ROOT / "artifacts/csharp/conformance-adapter/bin/Release/net10.0/GameEventScript.ConformanceAdapter.dll")]
 HEAD = "record :Hit as {\n  a: :Number\n}\n\non Main(args) {\n"
 
 
@@ -187,9 +189,7 @@ def single(form, mode):
         return form, mode, HEAD + f"  emit ConsoleOut([{PARSE[mode]} '{form}'])\n}}\n", ".ges"
     if mode == "source":
         return form, mode, HEAD + f"  emit ConsoleOut([{form}])\n}}\n", ".ges"
-    if mode == "lines":
-        return form, mode, HEAD + f"  emit ConsoleOut([{wrapped(form)}])\n}}\n", ".ges"
-    return form, mode, f"a: {form}\n", ".gesd"
+    return form, mode, HEAD + f"  emit ConsoleOut([{wrapped(form)}])\n}}\n", ".ges"
 
 
 def jobs(forms):
@@ -200,14 +200,26 @@ def jobs(forms):
             yield "batch", (mode, forms[start:start + BATCH])
     for form in forms:
         yield "single", single(form, "source")
-        yield "single", single(form, "document")
         if wrapped(form):
             yield "single", single(form, "lines")
+    yield "documents", forms
 
 
-def observe(command, path, suffix):
-    arguments = [*command, "run", path] if suffix == ".ges" else [*command, "document", "format", path]
-    process = subprocess.run(arguments, capture_output=True, text=True, timeout=120, cwd=os.path.dirname(path))
+def documents(command, forms):
+    """What each form is as the value of a document: its printed text or the errors."""
+    cases = [{"id": f"document/{index}", "kind": "documentApi", "sources": [], "compile": {"debugInfo": [], "binaryRoundTrip": False}, "requires": {"core": [], "optional": []},
+              "api": {"text": f"a: {form}\n", "print": {}, "onlyPrinted": True}} for index, form in enumerate(forms)]
+    process = subprocess.run(command, input=json.dumps({"formatVersion": 1, "requestDigest": "0" * 64, "cases": cases}), capture_output=True, text=True, timeout=120, check=True)
+    observations = json.loads(process.stdout)["observations"]
+    return [observations[case["id"]] for case in cases]
+
+
+def run_documents(forms):
+    return [(form, "document", swift, csharp) for form, swift, csharp in zip(forms, documents(SWIFT_ADAPTER, forms), documents(CSHARP_ADAPTER, forms))]
+
+
+def observe(command, path):
+    process = subprocess.run([*command, "run", path], capture_output=True, text=True, timeout=120, cwd=os.path.dirname(path))
     errors = re.findall(r"\((\d+),(\d+)\): error ([\w.]+)", process.stderr)
     if errors:
         first = errors[0]
@@ -222,7 +234,7 @@ def run_single(job):
     with tempfile.TemporaryDirectory() as directory:
         path = os.path.join(directory, "form" + suffix)
         Path(path).write_text(text, encoding="utf-8")
-        return form, mode, observe(SWIFT, path, suffix), observe(CSHARP, path, suffix)
+        return form, mode, observe(SWIFT, path), observe(CSHARP, path)
 
 
 def batch_values(stdout, count):
@@ -255,7 +267,7 @@ def run_batch(mode, forms):
 
 def run(job):
     kind, payload = job
-    return [run_single(payload)] if kind == "single" else run_batch(*payload)
+    return [run_single(payload)] if kind == "single" else run_documents(payload) if kind == "documents" else run_batch(*payload)
 
 
 def differences(results):

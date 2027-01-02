@@ -213,7 +213,7 @@ ISO text in the type's [form](Semantics/Time.md#reading):
   it a Text, `:Date | :Text` reads it as a Date when it is one.
 - Printing against a schema writes such a field's value as its quoted [written text](Semantics/Time.md#writing), so the
   printed document reads back to the same value; without a schema, and in free data, the value prints in its explicit
-  form. `document format` without a schema rewrites no text.
+  form. `document format` rewrites no text without `--blocks`.
 
 ### Blocks
 
@@ -495,8 +495,8 @@ host has for its stores by default, `GesDocumentLimits.Stores`, so `document che
 them read what such a host loads. To `document check` a document is a state document when its header is `:Schema(:Name)` and
 `Name` is the state of a handle type that the schemas of `--schema` or a Program of `--program` declare, whether or not the check
 reads a store of that type. Every other document keeps the limits above, so a document the check accepts is one `GesDocument`
-reads. `document format` and the console's `:show`, which judge no document for an application, take every document up to the
-limits of stores.
+reads. The console's `:show` and the check of `document format`, which judge no document for an application, take every document up to the
+limits of stores. The [layout](Layout.md) itself has no limit of length.
 
 > **Since: Unreleased** — the kind of a text that is too long
 
@@ -559,9 +559,12 @@ Printed text must satisfy these rules so that every implementation can read it:
 > Informative. Implementations may differ in these details, including their
 > numeric spelling and the switch to exponent notation.
 
-- Print the header, then one root entry per line as `key: value`, in Map order. A
-  formatter of document text, such as `ges document format`, keeps the entry order
-  of that text in every Map instead, and a record written as a block or lone word keeps the order of its parts: the
+The layout of a text that somebody wrote is that of [Layout](Layout.md). This section is about printing a value, and about
+`ges document format --blocks`, which prints a document anew and therefore refuses one with comments (`format.comment`).
+
+- Print the header, then one root entry per line as `key: value`, in Map order.
+  `ges document format --blocks` keeps the entry order
+  of the text in every Map instead, and a record written as a block or lone word keeps the order of its parts: the
   head word's field, the positional value's, the labels', the body's; entries the text does not write, such as schema
   defaults, follow in Map order. *Since: 0.7.0.*
 - Print a List, Map or the field Map of a `:Record(...)` form inline, such as

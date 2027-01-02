@@ -29,7 +29,7 @@ final class Tool {
                 return 0
             }
         }
-        guard ["compile", "check", "dump", "bench", "document", "store", "schema", "build", "launch", "run"].contains(command) else {
+        guard ["compile", "check", "dump", "bench", "format", "document", "store", "schema", "build", "launch", "run"].contains(command) else {
             io.line("Unknown command or arguments. Run 'ges --help' for usage.", toError: true)
             return 2
         }
@@ -39,6 +39,7 @@ final class Tool {
             case "compile", "check": result = try compile(args, check: command == "check")
             case "dump": result = try dump(args)
             case "bench": result = try bench(args)
+            case "format": result = try format(args)
             case "document": result = try document(args)
             case "store": result = try store(args)
             case "schema": result = try schema(args)

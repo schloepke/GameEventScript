@@ -3,6 +3,7 @@
 
 using System.Text;
 using GameEventScript.Api;
+using GameEventScript.Editing;
 using GameEventScript.Generator;
 using GameEventScript.Syntax;
 
@@ -32,7 +33,7 @@ Usage:
 
 Commands:
   check      Read schemas and report all errors with line and column, and without one all errors in their sets of imports.
-  format     Print a schema source in the recommended layout. Comments are dropped.
+  format     Print a schema source as 'dotnet ges format' lays it out.
   hash       Print the schema hash and, with parameters, the binding hash.
   canonical  Print the canonical form that the schema hash runs over.
   dump       List each field of binary data with its bit offset, width and value.
@@ -241,12 +242,9 @@ Options:
         {
             if (command == "format")
             {
-                var text = StrictUtf8.GetString(File.ReadAllBytes(paths[0]));
-                var syntax = GesSchemaSourceReader.Read(text);
-                foreach (var error in syntax.Errors) Console.Error.WriteLine($"{paths[0]}({error.Line},{error.Column}): error {error.Code}: {error.Message}");
-                if (syntax.Errors.Length > 0) return 1;
-
-                var printed = GesSchemaFormatter.Print(syntax);
+                var (printed, findings) = FormatCommand.Format(paths[0], StrictUtf8.GetString(File.ReadAllBytes(paths[0])), GesSourceKind.Schema, EditorConfig.Of(Path.GetFullPath(paths[0]), GesSourceKind.Schema));
+                ToolFinding.Print(findings);
+                if (printed is null) return 1;
                 if (output is null) Console.Write(printed);
                 else ToolFileOutput.Write(Path.GetFullPath(output), StrictUtf8.GetBytes(printed));
                 return 0;

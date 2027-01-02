@@ -347,19 +347,27 @@ internal sealed class LspProject(string path, LspTexts texts)
         return new LspFinding(Path, place with { IsWarning = finding.IsWarning });
     }
 
-    // The steps without `tracked` that ask for a header in this file, which is open; what git tracks is left to the build.
+    // The findings of a file without the header that a step asks for. What git tracks is left to the build.
     internal IEnumerable<LspFinding> CheckHeaders(string path, string text)
     {
-        if (File is not { } file) yield break;
+        foreach (var step in HeaderSteps(path, withTracked: false))
+            if (MissingHeader(step, text) is { } missing)
+                yield return new LspFinding(path, new ToolFinding(BuildGlob.Relative(Directory, path), missing.Code, missing.Message));
+    }
+
+    internal static bool LacksHeader(BuildFile.Step step, string text) => MissingHeader(step, text) is not null;
+
+    private static (string Code, string Message)? MissingHeader(BuildFile.Step step, string text)
+        => BuildInputs.HeaderFinding(Encoding.UTF8.GetBytes(text), BuildInputs.HeaderLines(step), ((GesBuild_Step.GesBuild_Headers)step.Model).Value.Within);
+
+    // The headers steps whose files a path matches, those with `tracked` only if asked for.
+    internal IEnumerable<BuildFile.Step> HeaderSteps(string path, bool withTracked)
+    {
+        if (File is not { } file) return [];
         var relative = BuildGlob.Relative(Directory, path);
         var absolute = path.Replace('\\', '/');
-        foreach (var step in file.Steps)
-        {
-            if (step.Model is not GesBuild_Step.GesBuild_Headers { Value: { Tracked: false } headers } || step.Missing.Count > 0) continue;
-            if (!step.Files.Exists(input => Matches(input.Pattern)) || step.Exclude.Exists(Matches)) continue;
-            if (BuildInputs.HeaderFinding(Encoding.UTF8.GetBytes(text), BuildInputs.HeaderLines(step), headers.Within) is { } missing)
-                yield return new LspFinding(path, new ToolFinding(relative, missing.Code, missing.Message));
-        }
+        return file.Steps.Where(step => step.Model is GesBuild_Step.GesBuild_Headers { Value: var headers } && (withTracked || !headers.Tracked) && step.Missing.Count == 0
+                                        && step.Files.Exists(input => Matches(input.Pattern)) && !step.Exclude.Exists(Matches));
 
         bool Matches(string pattern) => BuildGlob.Matches(pattern, System.IO.Path.IsPathRooted(pattern) ? absolute : relative);
     }

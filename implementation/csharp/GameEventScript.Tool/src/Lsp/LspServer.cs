@@ -201,7 +201,7 @@ internal sealed partial class LspServer
             _settling.Add(id);
             Settle();
         }
-        else if (!Help(id, method, parameters)) Fail(id, MethodNotFound, $"The server does not know the method '{method}'.");
+        else if (!Help(id, method, parameters) && !Edit(id, method, parameters)) Fail(id, MethodNotFound, $"The server does not know the method '{method}'.");
     }
 
     private void Notify(string method, JsonElement? parameters)
@@ -321,6 +321,13 @@ internal sealed partial class LspServer
         writer.WriteBoolean("hoverProvider"u8, true);
         writer.WriteBoolean("definitionProvider"u8, true);
         writer.WriteBoolean("referencesProvider"u8, true);
+        writer.WriteBoolean("documentFormattingProvider"u8, true);
+        writer.WriteBoolean("documentRangeFormattingProvider"u8, true);
+        writer.WriteStartObject("codeActionProvider"u8);
+        writer.WriteStartArray("codeActionKinds"u8);
+        writer.WriteStringValue("quickfix"u8);
+        writer.WriteEndArray();
+        writer.WriteEndObject();
         writer.WriteStartObject("workspace"u8);
         writer.WriteStartObject("workspaceFolders"u8);
         writer.WriteBoolean("supported"u8, true);
@@ -336,6 +343,8 @@ internal sealed partial class LspServer
         writer.WriteStringValue("definition"u8);
         writer.WriteStringValue("references"u8);
         writer.WriteStringValue("source"u8);
+        writer.WriteStringValue("formatting"u8);
+        writer.WriteStringValue("header"u8);
         writer.WriteEndArray();
         writer.WriteEndObject();
         writer.WriteEndObject();

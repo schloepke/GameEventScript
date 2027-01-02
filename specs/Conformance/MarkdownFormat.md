@@ -278,6 +278,7 @@ discriminator is `gesBlock: case`. It supports:
 | `networkApi` | mapping | `networkApi` only | Schema sources, a network, connection options and scripted session steps |
 | `functionApi` | mapping | `functionApi` only | A random seed and the scripted calls of exported functions |
 | `editing` | mapping | `editing` only | Documents and the questions about places of the texts |
+| `formatting` | mapping | `formatting` only | The language, settings and text of a layout |
 | `documentApi` | mapping | `documentApi` only | GES document text or root value, with optional printing |
 | `binaryFixture` | mapping | `programBinary` only | immutable `.gesb` fixture manifest entry |
 | `performance` | mapping | `performance` only | workload configuration |
@@ -1109,7 +1110,7 @@ last-entry-wins semantics before scalar-ordinal key sorting.
 ## Expectation fields by test kind
 
 Supported V1 kinds are `scriptApi`, `compileError`, `loadError`, `messageApi`,
-`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `functionApi`, `editing`, `compileMetadata`, `bytecode`,
+`valueApi`, `documentApi`, `schemaApi`, `networkApi`, `functionApi`, `editing`, `formatting`, `compileMetadata`, `bytecode`,
 `performance`, and `bytecodeSnapshot`, and `programBinary`. A kind's
 required core capabilities are additive to explicit `requires.core`.
 
@@ -1395,8 +1396,7 @@ compares only the fields it gives, and requires that the sources have this error
 
 *Since: Unreleased —* extensions. `extensions: true` observes what the [extension blocks](../Schemas.md#extensions) of all sources
 declare; its expectation `extensions` lists them in order, each a mapping with its `signature` and any of `namespace`, `name`,
-`predicate`, `optional`, `arguments` and `result`, the last two as in a `description`. `format: true` prints every source in the
-recommended layout, and its expectation `formatted` lists the exact texts.
+`predicate`, `optional`, `arguments` and `result`, the last two as in a `description`.
 
 *Since: Unreleased —* external types. `externals: true` observes what the [`external` blocks](../Schemas.md#external-types) of all
 sources declare and requires the optional capability `external-declarations`. Its expectation `externals` lists them in order, each with
@@ -1745,6 +1745,33 @@ The `expect` block has one entry in `answers` for each question:
 | `definition`, `uses` | `places` | all places as `name:line:column`, with ` declaration` behind that of the declaration among `uses`. A source of GES has its URI as name |
 
 Each list of a completion holds a label at most once.
+
+### `formatting`
+
+> **Since: Unreleased**
+
+A `formatting` case lays a text out ([Layout](../Layout.md)). It requires the optional capability `formatting`.
+
+```yaml
+formatting: {"language": "gess", "options": {"indentSize": 4}}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `language` | `ges`, `gess` or `gesd` |
+| `options` | The [settings](../Layout.md#settings) that differ from the defaults: `indentStyle`, `indentSize`, `tabWidth`, `maxLineLength`, `endOfLine` and `insertFinalNewline` |
+| `text` | The text, where a source block cannot hold it, such as one with tabs or other line ends |
+
+Without `text`, the text is the first source block of the case. The `expect` block has one of:
+
+| Field | Meaning |
+| --- | --- |
+| `formatted: true` | The result is the second source block, which differs from the first |
+| `formatted: false` | The text is laid out already and stays as it is |
+| `formatted` with a text | The result |
+| `errors` | The complete list of errors in order, each with `code`, `line` and `column`; there is no result |
+
+The runner also formats each expected result again and requires that it stays as it is. Texts are compared exactly.
 
 ### `compileMetadata`
 

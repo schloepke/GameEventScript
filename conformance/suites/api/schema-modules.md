@@ -17,7 +17,7 @@ tags: [portable-api, schemas]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies the `module` declaration of schema sources: its place and name, the module of every declaration, formatting and that
+This suite verifies the `module` declaration of schema sources: its place and name, the module of every declaration and that
 nothing else depends on it. *Since: Unreleased.*
 
 ---
@@ -283,35 +283,14 @@ Behind the module declaration the word is an ordinary name of fields, arguments,
 ```yaml
 gesBlock: case
 id: module-names
-schemaApi: {"sources": ["module engine.message.schema\nconstant $module be 4\nparameter module: :Number\nwire(module) schema :A as { module: :Number integer between 0 and module, other: :Number integer between 0 and $module }\nprojection :B of :A as { module }\nmessage C(module: :Boolean)\nextension :module.area { function module(module: :Text) -> :Number }\n"], "format": true, "modules": true}
+schemaApi: {"sources": ["module engine.message.schema\nconstant $module be 4\nparameter module: :Number\nwire(module) schema :A as { module: :Number integer between 0 and module, other: :Number integer between 0 and $module }\nprojection :B of :A as { module }\nmessage C(module: :Boolean)\nextension :module.area { function module(module: :Text) -> :Number }\n"], "modules": true}
 ```
 
 ### Expectation
 
 ```yaml
 gesBlock: expect
-schema: {"modules": {"names": ["engine.message.schema"], "declarations": {":A": "engine.message.schema", ":B": "engine.message.schema", "C()": "engine.message.schema", ":module.area.module(module)": "engine.message.schema"}}, "formatted": ["module engine.message.schema\n\nconstant $module be 4\n\nparameter module: :Number\n\nwire(module) schema :A as {\n  module: :Number integer between 0 and module\n  other: :Number integer between 0 and $module\n}\n\nprojection :B of :A as {\n  module\n}\n\nmessage C(module: :Boolean)\n\nextension :module.area {\n  function module(module: :Text) → :Number\n}\n"]}
-```
-
----
-
-## Test: the formatted module
-
-The module stands first, followed by an empty line where declarations follow.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: module-format
-schemaApi: {"sources": ["﻿ // first\n\n  module\tengine.damage2 // the module\nconstant $a be 1\nconstant $b be 2\nmessage Hit()", "module engine", "// nothing\n"], "format": true}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-schema: {"formatted": ["module engine.damage2\n\nconstant $a be 1\nconstant $b be 2\n\nmessage Hit()\n", "module engine\n", ""]}
+schema: {"modules": {"names": ["engine.message.schema"], "declarations": {":A": "engine.message.schema", ":B": "engine.message.schema", "C()": "engine.message.schema", ":module.area.module(module)": "engine.message.schema"}}}
 ```
 
 ---

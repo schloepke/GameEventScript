@@ -752,6 +752,22 @@ Malformed or unsupported binaries return exit code `1` and report a stable
 provided by the Reader. File errors use `cli.io`, and invalid arguments use
 `cli.usage` with exit code `2`. Failed decoding produces no dump text.
 
+## Format files
+
+> **Since: Unreleased**
+
+```sh
+dotnet ges format scripts schemas data/drive.gesd
+dotnet ges format --check .
+dotnet ges format scripts --indent-size 2 --max-line-length 140
+```
+
+`format` lays out scripts (`.ges`), schemas (`.gess`) and documents (`.gesd`) in place, files or whole directories. It changes only white space and
+line breaks; comments and the line breaks of the author stay. Only files that change are written. `--check` writes nothing, names each
+file that is not formatted and returns `1` if there is one. A file with syntax errors stays as it is, and its errors are reported.
+Settings come from `.editorconfig` files; an option comes before them. [Layout](../../../specs/Layout.md) owns the rules, the settings and
+the command.
+
 ## Check and format GES documents
 
 ```sh
@@ -773,16 +789,15 @@ strict document rules and reports every error of each invalid file as
 `path(line,column): error document.code: message` on stderr, continuing with the
 next file ([All errors](../../../specs/Documents.md#all-errors), at most 100 of a file and a line for the rest; *Since: Unreleased*, before, the first). It prints a short success report on stdout unless `-q` is given and
 returns `1` if any document is invalid. `document format` prints one document in
-the recommended layout; comments and layout are not kept, Map entries keep the order of the text, and the output reads
-back to an equal document. `--color` highlights terminal output unless `NO_COLOR`
+its [layout](../../../specs/Layout.md), which keeps comments, line breaks and the order of entries. `--color` highlights terminal output unless `NO_COLOR`
 is set. `-o` writes a UTF-8 file instead, replacing an existing one only after
 successful reading; input and output must differ. Schema references are kept,
 but schema files are not read without `--schema`. With `--schema`, `document format`
-checks a document with a header against its schema first, reporting its first error as
-`check` does, and writes the values its fields read by name bare again.
-`--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a
+checks a document with a header against its schema first.
+`--blocks` (with `--schema` or a built-in schema) prints the document anew in the
+[recommended layout](../../../specs/Documents.md#recommended-layout), which reads back to an equal document, and writes the records of schemas with a
 [block form](../../../specs/Schemas.md#block-forms) as blocks wherever reading the block back gives the same
-record, which converts a view written as nested Maps into blocks once; without it, blocks are written as records.
+record, which converts a view written as nested Maps into blocks once. It refuses a document with comments (`format.comment`), which would be lost.
 Invalid arguments use `cli.usage` with exit code `2`.
 
 > **Since: 0.7.0** — `document check --schema`
@@ -857,7 +872,7 @@ characters and 1,048,576 items ([store document limits](../../../specs/HostRunti
 state document when its header names the state of a handle type that `--schema` or `--program` declares, with or without the
 store of its type in the check. Every other document keeps the limits of `GesDocument.Parse`, 1,048,576 characters and 65,536 items,
 so an application can read what the check accepts. The error `document.limitExceeded` names the limit that applied.
-`document format` and `:show` take every document up to the larger limits. There is no option for hosts with higher ones.
+`:show` and the check of `document format` take every document up to the larger limits. There is no option for hosts with higher ones.
 
 In the event console, `:show <file>` displays a `.ges`, `.gesa`, `.gesd` or `.gess` file
 on stderr, highlighted with `--color`, and lists each error below the text with
@@ -1014,7 +1029,7 @@ dotnet ges schema generate network.gess --root Game --param worldSize=2km --lang
 ```
 
 `check` and every other command that reads schemas report every error of every file, one line for each, without those that only follow from another; `format`
-reports the syntax errors, because it checks no other rule ([Source errors](../../../specs/Schemas.md#source-errors)). *Since: Unreleased;* before, the first error only.
+prints the source in its [layout](../../../specs/Layout.md) and reports only syntax errors, because it checks no other rule ([Source errors](../../../specs/Schemas.md#source-errors)). *Since: Unreleased;* before, the first error only.
 
 `generate` writes C# or Swift types that write and read the records of the roots without allocating, or
 TypeScript modules for browser and Node clients (Since: 0.7.0; both CLIs write identical text, see

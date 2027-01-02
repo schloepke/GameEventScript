@@ -18,7 +18,7 @@ tags: [portable-api, schemas]
 > - Validate every edit with a conforming parser and runner.
 
 This suite verifies the [`imports` blocks](../../../specs/Schemas.md#sets-of-imports) of schema sources: their entries, the word `open`, their
-names, inclusion without cycles, their description and formatting, and that no hash contains them. What a compiler makes of a set
+names, inclusion without cycles, their description, and that no hash contains them. What a compiler makes of a set
 belongs to [compile.import-sets](../compile/import-sets.md). *Since: Unreleased.*
 
 ---
@@ -33,14 +33,14 @@ layout of a list do not show.
 ```yaml
 gesBlock: case
 id: set-model
-schemaApi: {"sources": ["module game.scripts\n\nimports Common {\n  game.world   // everything\n  inbound   DamageEvents  leading( drone ,by )\n}\nimports DroneScripts {\n  Common\n  inbound Ping,\n    Hit partial from game.world\n  :Size, @Unit, :navigation.core, :area from game.maps\n  open game.maps\n  open outbound Ping\n}\n"], "importSets": true, "modules": true, "format": true}
+schemaApi: {"sources": ["module game.scripts\n\nimports Common {\n  game.world   // everything\n  inbound   DamageEvents  leading( drone ,by )\n}\nimports DroneScripts {\n  Common\n  inbound Ping,\n    Hit partial from game.world\n  :Size, @Unit, :navigation.core, :area from game.maps\n  open game.maps\n  open outbound Ping\n}\n"], "importSets": true, "modules": true}
 ```
 
 ### Expectation
 
 ```yaml
 gesBlock: expect
-schema: {"importSets": [{"module": "game.scripts", "name": "Common", "imports": ["game.world", "inbound DamageEvents leading (drone, by)"], "open": []}, {"module": "game.scripts", "name": "DroneScripts", "imports": ["Common", "inbound Ping, Hit partial from game.world", ":Size, @Unit, :navigation.core, :area from game.maps"], "open": ["game.maps", "outbound Ping"]}], "formatted": ["module game.scripts\n\nimports Common {\n  game.world\n  inbound DamageEvents leading (drone, by)\n}\n\nimports DroneScripts {\n  Common\n  inbound Ping, Hit partial from game.world\n  :Size, @Unit, :navigation.core, :area from game.maps\n  open game.maps\n  open outbound Ping\n}\n"], "modules": {"names": ["game.scripts"], "declarations": {"imports Common": "game.scripts", "imports DroneScripts": "game.scripts"}}}
+schema: {"importSets": [{"module": "game.scripts", "name": "Common", "imports": ["game.world", "inbound DamageEvents leading (drone, by)"], "open": []}, {"module": "game.scripts", "name": "DroneScripts", "imports": ["Common", "inbound Ping, Hit partial from game.world", ":Size, @Unit, :navigation.core, :area from game.maps"], "open": ["game.maps", "outbound Ping"]}], "modules": {"names": ["game.scripts"], "declarations": {"imports Common": "game.scripts", "imports DroneScripts": "game.scripts"}}}
 ```
 
 ---
@@ -55,14 +55,14 @@ A module is no list.
 ```yaml
 gesBlock: case
 id: commas
-schemaApi: {"sources": ["imports A { game.world, game.maps, Common, :Size, @Unit from game.world, inbound Ping partial, outbound Hit, Ping, game.net, B, }\nimports B {}\n"], "importSets": true, "format": true}
+schemaApi: {"sources": ["imports A { game.world, game.maps, Common, :Size, @Unit from game.world, inbound Ping partial, outbound Hit, Ping, game.net, B, }\nimports B {}\n"], "importSets": true}
 ```
 
 ### Expectation
 
 ```yaml
 gesBlock: expect
-schema: {"importSets": [{"module": "", "name": "A", "imports": ["game.world", "game.maps", "Common, :Size, @Unit from game.world", "inbound Ping partial", "outbound Hit, Ping", "game.net", "B"], "open": []}, {"module": "", "name": "B", "imports": [], "open": []}], "formatted": ["imports A {\n  game.world\n  game.maps\n  Common, :Size, @Unit from game.world\n  inbound Ping partial\n  outbound Hit, Ping\n  game.net\n  B\n}\n\nimports B {\n}\n"]}
+schema: {"importSets": [{"module": "", "name": "A", "imports": ["game.world", "game.maps", "Common, :Size, @Unit from game.world", "inbound Ping partial", "outbound Hit, Ping", "game.net", "B"], "open": []}, {"module": "", "name": "B", "imports": [], "open": []}]}
 ```
 
 ---
@@ -97,14 +97,14 @@ schema: {"importSets": [{"module": "", "name": "A", "imports": ["game.world", "B
 ```yaml
 gesBlock: case
 id: open-as-a-module
-schemaApi: {"sources": ["imports A {\n  open\n  open.core\n  open open\n  open open.core\n  open // a module\n  :Size\n  outbound Ping from open\n}\n"], "importSets": true, "format": true}
+schemaApi: {"sources": ["imports A {\n  open\n  open.core\n  open open\n  open open.core\n  open // a module\n  :Size\n  outbound Ping from open\n}\n"], "importSets": true}
 ```
 
 ### Expectation
 
 ```yaml
 gesBlock: expect
-schema: {"importSets": [{"module": "", "name": "A", "imports": ["open", "open.core", "open", ":Size", "outbound Ping from open"], "open": ["open", "open.core"]}], "formatted": ["imports A {\n  open\n  open.core\n  open open\n  open open.core\n  open\n  :Size\n  outbound Ping from open\n}\n"]}
+schema: {"importSets": [{"module": "", "name": "A", "imports": ["open", "open.core", "open", ":Size", "outbound Ping from open"], "open": ["open", "open.core"]}]}
 ```
 
 ---

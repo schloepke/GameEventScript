@@ -20,6 +20,14 @@ The extension starts `dotnet-ges lsp` in trusted workspaces. It uses `ges.cliPat
 With the server the editor completes names, shows their declaration and comment when you hover over them, and finds definitions (F12)
 and references (Shift+F12) across scripts, schemas and documents. Declarations of GES itself open as read-only documents.
 
+**Format Document** and **Format Selection** lay out scripts, schemas, documents and build files as `ges format` does: indentation and
+spaces change, words, comments and your line breaks stay. A file with syntax errors is left as it is. Settings come from `.editorconfig`.
+Without them scripts have four spaces per level, schemas and documents two, and the Tab key does the same. To format on save, set
+`editor.formatOnSave` yourself.
+
+If a `headers` step of `build.gesd` names a file, a new empty file gets its header lines as comments, and a file without them offers
+the quick fix **Insert header**.
+
 The status bar shows the version of the server and, in its tooltip, the step of `build.gesd` that checks the open
 file. A click opens the log. **GES: Restart Language Server** starts it again, for example after an update.
 `ges.languageServer` switches it off and `ges.trace.server` writes its messages to an output channel.

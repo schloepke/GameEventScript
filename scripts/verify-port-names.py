@@ -54,10 +54,10 @@ MODULES = (
     ("Sockets", "implementation/csharp/GameEventScript.Network.Sockets/src", "implementation/swift/GameEventScriptNetworkSockets/Sources"),
 )
 
-# Modules that only one port has so far, each with its reason. Their names follow every rule but parity, and the entry has to go as soon as the
-# other port has the module.
-ONE_PORT = {
-    "Editing": ("csharp", "the help of the language server starts in the C# tool; the Swift module follows with the server of the Swift CLI"),
+# Modules of which one port has more so far, each with its reason. A file of this port that declares a type of the other port too is shared, and all
+# its types need their counterpart, as every type of the other port does. The entry has to go as soon as no other file is left.
+AHEAD = {
+    "Editing": ("csharp", "both ports have the formatter; the help of the language server starts in the C# tool and follows with the server of the Swift CLI"),
 }
 
 # The TypeScript client packages: (package, public entry point), relative to the repository root.
@@ -110,9 +110,10 @@ PLATFORM_ONLY = {
     ("csharp", "Runtime", "GesReadOnlyArray"): "idiomatic mapping: Swift exposes [T]",
     ("csharp", "Runtime", "GesValueSlice"): "idiomatic mapping: zero-copy C# list view; Swift exposes [GesValue]",
     ("csharp", "Compiler", "GesProgramBuilderEntry"): "C# 14 static extension container; Swift extends GameEventScriptProgram directly",
-    ("csharp", "Syntax", "GesScriptAnalysis"): "what the help for editors reads (ONE_PORT); it follows with the Swift Editing module",
+    ("csharp", "Syntax", "GesScriptAnalysis"): "what the help for editors reads (AHEAD); it follows with the Swift language server",
     ("csharp", "Syntax", "GesQuantityUnits"): "C# extension container: C# enums cannot declare the members Swift GesQuantityUnit has",
     ("csharp", "Compiler", "GesTokenValues"): "C# extension container for token numbers; Swift reads them through GesCompilerSupport",
+    ("swift", "Editing", "GesTextBytes"): "the formatter reads UTF-8 bytes; C# reads characters through GesText and GesEditTokens",
     ("swift", "Runtime", "GesValueError"): "idiomatic mapping: C# throws BCL argument exceptions for invalid values",
     ("swift", "Runtime", "GesApiError"): "idiomatic mapping: C# throws BCL ArgumentException/InvalidOperationException",
     ("swift", "Runtime", "GesMessageError"): "idiomatic mapping: C# throws BCL argument exceptions for invalid message input",
@@ -350,16 +351,17 @@ def collect(root):
         if abbreviation(declaration.name):
             findings.add(("abbreviation", declaration.port, declaration.module, declaration.name))
 
-    for module, csharp_root, swift_root in MODULES:
-        if module in ONE_PORT:
-            port = ONE_PORT[module][0]
-            if source_files(*((root / swift_root, ".swift", SWIFT_SKIP_DIRS) if port == "csharp" else (root / csharp_root, ".cs", CSHARP_SKIP_DIRS))):
-                findings.add(("only", port, module, "the module, which both ports have now; remove it from ONE_PORT"))
-            continue
-        names = {
-            port: {normalize(port, d.name) for d in declarations if d.port == port and d.module == module}
-            for port in ("csharp", "swift")
-        }
+    for module, _, _ in MODULES:
+        own = [declaration for declaration in declarations if declaration.module == module]
+        names = {port: {normalize(port, d.name) for d in own if d.port == port} for port in ("csharp", "swift")}
+        if module in AHEAD:
+            port = AHEAD[module][0]
+            ahead = [d for d in own if d.port == port]
+            shared = {d.path for d in ahead if normalize(port, d.name) in names["swift" if port == "csharp" else "csharp"]}
+            if ahead and all(d.path in shared for d in ahead):
+                findings.add(("only", port, module, "the module, which both ports have completely now; remove it from AHEAD"))
+            unshared = {normalize(port, d.name) for d in ahead if d.path not in shared}
+            names[port] -= unshared - {normalize(port, d.name) for d in ahead if d.path in shared}
         for port, other in (("csharp", "swift"), ("swift", "csharp")):
             for name in names[port] - names[other]:
                 if (port, module, name) not in PLATFORM_ONLY:

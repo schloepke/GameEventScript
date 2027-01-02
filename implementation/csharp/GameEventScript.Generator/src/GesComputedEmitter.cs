@@ -182,7 +182,7 @@ internal sealed partial class GesComputedEmitter
         : field.IsSpatial ? "with NaN parts where the expression gives nothing" : "NaN where the expression gives nothing";
 
     // The source spelling of the expression, as the formatter prints it.
-    internal static string Spelling(GesResolvedComputed field) => GesSchemaFormatter.Expression(field.Syntax.Computed!);
+    internal static string Spelling(GesResolvedComputed field) => GesSchemaExpressionText.Expression(field.Syntax.Computed!);
 
     internal static string Escape(string text) => text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");
 

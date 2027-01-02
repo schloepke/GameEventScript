@@ -84,6 +84,8 @@ ges document check content/hulls.gesd content/units.gesd --schema units.gess
 ges document check content/all.gesd --schema units.gess --store @Hull
 ges document check saves/tides.gesd --program tides.ges
 ges document format data/drive.gesd --color
+ges format scripts schemas data
+ges format --check .
 ges document format views/main.gesd --schema ui-view.gess --blocks
 ges store export content/hulls.gesd content/units.gesd --schema units.gess -o stores.json
 ges build verify programs --keep-going
@@ -146,11 +148,17 @@ error about a [name in another entry](../../../specs/Schemas.md#names-in-another
 [restricted handle](../../../specs/Schemas.md#restricted-handles); the internal types of a `--program` Program are read as its host loads them.
 A document whose header names the state of a type read as a store is read after the stores as a
 [state document](../../../specs/Documents.md#state-documents), its references naming their entries, and `--param
-name=literal` binds the parameters of the schemas of `--schema` (Since: 0.7.0). `document format` prints a document in the recommended layout, keeping the entry order of every Map, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema, reporting its first error as `check` does, and writes the values its fields read by name bare again; `--blocks` (with `--schema` or a built-in schema) writes the records of schemas with a block form as blocks wherever they read back as the same records, without it as records. Both behave like
+name=literal` binds the parameters of the schemas of `--schema` (Since: 0.7.0). `document format` prints a document in its [layout](../../../specs/Layout.md), which keeps
+comments and line breaks, or writes it with `-o`; with `--schema` it first checks a document with a header against its schema. `--blocks` (with `--schema` or a
+built-in schema) prints the document anew, with the records of schemas with a block form as blocks wherever they read back as the same records, and refuses one
+with comments (`format.comment`). Both behave like
 the C# commands documented in the C# CLI README. Store files, the files they import and documents of the state of a handle
 type that `--schema` or `--program` declares may be as large as a host with default limits loads them, every other document of
-`document check` as large as `GesDocument(parsing:)` reads; `document format` and `:show` take every document up to the larger
+`document check` as large as `GesDocument(parsing:)` reads; `:show` and the check of `document format` take every document up to the larger
 limits (Since: Unreleased).
+
+`ges format` lays out scripts, schemas and documents in place, files or whole directories, and `--check` only names those that are not
+formatted. Settings come from `.editorconfig` or options such as `--indent-size` ([Layout](../../../specs/Layout.md), Since: Unreleased).
 
 A header that names one of GES's own schemas, today the [build file](../../../specs/Build.md) schema `:GesBuild`, is
 checked against it without `--schema` (Since: 0.7.0), so `ges document check build.gesd` checks a build file;

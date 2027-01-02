@@ -17,8 +17,8 @@ tags: [portable-api, schemas]
 > - Keep its structural elements in the form required by the Conformance Test Markdown syntax.
 > - Validate every edit with a conforming parser and runner.
 
-This suite verifies the `external` blocks of schema sources: their grammar, fields, constructors and the word `unit`, their description and
-formatting, where their names stand, that no hash contains them, and the
+This suite verifies the `external` blocks of schema sources: their grammar, fields, constructors and the word `unit`, their description,
+where their names stand, that no hash contains them, and the
 [check of a registry](../../../specs/PublicApi.md#registry-check) against them. *Since: Unreleased.*
 
 ---
@@ -331,28 +331,6 @@ schemaApi: {"sources": ["external :Mark as {\n  at: :Text\n  constructor (at: :T
 ```yaml
 gesBlock: expect
 schema: {"error": {"code": "schema.invalidUnion", "line": 3, "column": 16, "source": "schema0.gess"}}
-```
-
----
-
-## Test: the recommended layout
-
-Fields come before constructors, each on a line, in their written order. A constructor wider than 100 characters breaks like a member of an
-extension.
-
-### Case description
-
-```yaml
-gesBlock: case
-id: external-format
-schemaApi: {"sources": ["external   :Ring as{constructor(center,radius:  :Quantity( unit ) optional),center::Point(unit),constructor ( )\n  radius: :Quantity(unit)|:Number}\nexternal :Empty as {}\nexternal :Long as {\n  constructor (firstCorner, secondCorner: :Point(unit), thirdCorner, fourthCorner, fifthCorner: :List(:Long))\n  firstCorner: :Point(m), secondCorner: :Point, thirdCorner: :Point, fourthCorner: :Point, fifthCorner: :List\n}\n"], "format": true}
-```
-
-### Expectation
-
-```yaml
-gesBlock: expect
-schema: {"formatted": ["external :Ring as {\n  center: :Point(unit)\n  radius: :Quantity(unit) | :Number\n  constructor (center, radius: :Quantity(unit) optional)\n  constructor ()\n}\n\nexternal :Empty as {\n}\n\nexternal :Long as {\n  firstCorner: :Point(m)\n  secondCorner: :Point\n  thirdCorner: :Point\n  fourthCorner: :Point\n  fifthCorner: :List\n  constructor (\n    firstCorner,\n    secondCorner: :Point(unit),\n    thirdCorner,\n    fourthCorner,\n    fifthCorner: :List(:Long)\n  )\n}\n"]}
 ```
 
 ---

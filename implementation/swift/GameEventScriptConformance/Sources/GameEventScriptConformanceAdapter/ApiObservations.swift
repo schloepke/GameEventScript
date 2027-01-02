@@ -27,6 +27,7 @@ enum ApiObservations {
         case "documentApi": return try DocumentApiObservations.run(input)
         case "schemaApi": return try SchemaApiObservations.run(input)
         case "functionApi": return try FunctionApiObservations.run(test)
+        case "formatting": return try FormattingObservations.run(input)
         case "networkApi": return try NetworkApiObservations.run(input)
         default:
             let host = try HostScenario.makeHost(input, observer: nil, publishSink: nil, handles: AdapterHandles.from(test))
